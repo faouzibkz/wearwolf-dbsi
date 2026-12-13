@@ -8,7 +8,18 @@
 # Desktop running, and your local docker-compose Postgres running with your
 # real account/ranking data in it.
 #
-# What this creates in GCP (europe-west1, project lucid-burner-425912-m8):
+# 13 sept 2026 -- retargeted to a NEW GCP project ("My First Project",
+# project-cd86f6ad-153d-482d-a67) since the original project (lucid-burner-
+# 425912-m8) ran out of billing credit. This is a from-scratch deploy in the
+# new project: no Cloud SQL instance, Artifact Registry repo, or IAM binding
+# exists there yet, so steps 0-3 below will all take their "create it"
+# branch, same as the very first deployment ever run by this script. Your
+# real account/ranking data will be migrated fresh from your local
+# docker-compose Postgres in step 2 -- see the note on that step below for
+# why this works correctly even though .cloudsql-migrated (a marker left
+# over from the OLD project) still exists locally.
+#
+# What this creates in GCP (europe-west1, project project-cd86f6ad-153d-482d-a67):
 #   - A small Cloud SQL Postgres instance (db-f1-micro, ~10-15 $/month)
 #   - Three Cloud Run services: loupgarou-server, loupgarou-web, and
 #     loupgarou-proxy (an nginx reverse proxy sitting in front of the other
@@ -46,6 +57,24 @@
 # dangerous. Real PowerShell-level problems (a bad path, a missing file)
 # still throw normally; `throw` itself always terminates regardless of
 # $ErrorActionPreference.
+#
+# 13 dec 2026 -- parameters added so the same script can deploy to ANOTHER
+# GCP project (e.g. a friend's) without editing it:
+#   -ProjectId        target project (default: the current production one)
+#   -RestoreFromDump  path to a pg_dump custom-format (-Fc) file to restore
+#                     in step 2 INSTEAD of copying the local docker-compose
+#                     Postgres. migrate-to-new-gcp.ps1 uses this to move the
+#                     LIVE Cloud SQL data (accounts, rankings...) across.
+# The DB password file and the migration marker are now per-project
+# (.cloudsql-db-password.<project>.txt / .cloudsql-migrated.<project>), so
+# deploying to a second project can never overwrite the first project's
+# password. The old un-suffixed files are still honoured for the default
+# project only, so nothing changes for the existing deployment.
+param(
+    [string]$ProjectId = "project-cd86f6ad-153d-482d-a67",
+    [string]$RestoreFromDump = ""
+)
+
 $ErrorActionPreference = "Continue"
 $PSNativeCommandUseErrorActionPreference = $false
 
@@ -53,8 +82,22 @@ function Assert-LastExitCode([string]$Message) {
     if ($LASTEXITCODE -ne 0) { throw "$Message (exit code $LASTEXITCODE)" }
 }
 
+$DefaultProjectId = "project-cd86f6ad-153d-482d-a67"
+# Per-project local state file; falls back to the legacy un-suffixed name
+# only for the original project, where that legacy file holds the real value.
+function Get-StateFile([string]$Base, [string]$Ext) {
+    $perProject = Join-Path $PSScriptRoot "$Base.$ProjectId$Ext"
+    $legacy     = Join-Path $PSScriptRoot "$Base$Ext"
+    if ((-not (Test-Path $perProject)) -and ($ProjectId -eq $DefaultProjectId) -and (Test-Path $legacy)) { return $legacy }
+    return $perProject
+}
+
+if ($RestoreFromDump) {
+    if (-not (Test-Path $RestoreFromDump)) { throw "Dump file not found: $RestoreFromDump" }
+    $RestoreFromDump = (Resolve-Path $RestoreFromDump).Path
+}
+
 # --- Config -- edit if anything differs from what you gave me ---
-$ProjectId     = "lucid-burner-425912-m8"
 $Region        = "europe-west1"
 $ArHost        = "$Region-docker.pkg.dev"
 $ArRepo        = "applications"
@@ -132,12 +175,12 @@ if (-not $existing) {
     gcloud sql databases create $DbName --instance=$SqlInstance
     Assert-LastExitCode "Cloud SQL database creation failed"
 
-    $PasswordFile = Join-Path $PSScriptRoot ".cloudsql-db-password.txt"
+    $PasswordFile = Get-StateFile ".cloudsql-db-password" ".txt"
     Set-Content -Path $PasswordFile -Value $DbPassword -NoNewline
     Write-Host "DB password saved to $PasswordFile (gitignored -- do NOT commit it). Keep it safe." -ForegroundColor Yellow
 } else {
     Write-Host "Cloud SQL instance $SqlInstance already exists, reusing it." -ForegroundColor Yellow
-    $PasswordFile = Join-Path $PSScriptRoot ".cloudsql-db-password.txt"
+    $PasswordFile = Get-StateFile ".cloudsql-db-password" ".txt"
     if (-not (Test-Path $PasswordFile)) {
         throw "Instance exists but $PasswordFile is missing -- I can't recover the DB password. Reset it with:`n  gcloud sql users set-password $DbUser --instance=$SqlInstance --prompt-for-password"
     }
@@ -154,14 +197,32 @@ Write-Host "Cloud SQL connection name: $ConnectionName" -ForegroundColor Green
 # 2. Migrate your real data: local docker-compose Postgres -> Cloud SQL
 # =========================================================================
 Write-Host "`n--- 2. Data migration (local -> Cloud SQL) ---" -ForegroundColor Cyan
-$alreadyMigrated = Test-Path (Join-Path $PSScriptRoot ".cloudsql-migrated")
+# Gated on BOTH the local .cloudsql-migrated marker AND $existing (whether
+# THIS project's Cloud SQL instance already existed before step 1 above) --
+# not the marker alone. The marker is a plain local file with no idea which
+# project/instance it refers to: if you ever retarget this script at a
+# DIFFERENT GCP project (see the note at the top of this file, 13 sept
+# 2026), $existing is freshly false for the new project's brand-new
+# instance, so migration correctly runs again even though the marker from
+# the OLD project is still sitting there.
+$MigratedMarker  = Get-StateFile ".cloudsql-migrated" ""
+$alreadyMigrated = $existing -and (Test-Path $MigratedMarker)
 if ($alreadyMigrated) {
-    Write-Host "Found .cloudsql-migrated marker -- skipping the dump/restore (delete that file to force a re-migration)." -ForegroundColor Yellow
+    Write-Host "Found .cloudsql-migrated marker for this already-existing instance -- skipping the dump/restore (delete that file to force a re-migration)." -ForegroundColor Yellow
+} elseif ($existing -and $RestoreFromDump) {
+    # Never pg_restore on top of an instance that already existed: it may
+    # already hold live data, and restoring a full dump over it would fail
+    # half-way (duplicate tables) or mix two datasets together.
+    throw "Cloud SQL instance $SqlInstance already exists in $ProjectId but has no migration marker -- refusing to restore $RestoreFromDump over it. Check that instance by hand first."
 } else {
-    Write-Host "Saving a local backup copy (best-effort -- not used for the actual restore, so encoding quirks here don't matter)..." -ForegroundColor Yellow
-    $DumpFile = Join-Path $PSScriptRoot "loupgarou-dump.sql"
-    docker compose exec -T postgres pg_dump -U loupgarou -d loupgarou --no-owner --no-privileges | Out-File -FilePath $DumpFile -Encoding utf8
-    Write-Host "Backup written to $DumpFile." -ForegroundColor Green
+    if (-not $RestoreFromDump) {
+        Write-Host "Saving a local backup copy (best-effort -- not used for the actual restore, so encoding quirks here don't matter)..." -ForegroundColor Yellow
+        $DumpFile = Join-Path $PSScriptRoot "loupgarou-dump.sql"
+        docker compose exec -T postgres pg_dump -U loupgarou -d loupgarou --no-owner --no-privileges | Out-File -FilePath $DumpFile -Encoding utf8
+        Write-Host "Backup written to $DumpFile." -ForegroundColor Green
+    } else {
+        Write-Host "Source: dump file $RestoreFromDump (not the local docker-compose Postgres)." -ForegroundColor Yellow
+    }
 
     Write-Host "Temporarily authorizing this machine's public IP on Cloud SQL..." -ForegroundColor Yellow
     try {
@@ -173,6 +234,13 @@ if ($alreadyMigrated) {
     gcloud sql instances patch $SqlInstance --authorized-networks="$MyIp/32" --quiet
     Assert-LastExitCode "Failed to authorize this machine's IP on Cloud SQL"
 
+    # 13 sept 2026 -- authorized-networks changes are not always instantly
+    # effective (GCP eventual consistency); a restore attempted the moment
+    # the patch call returns can fail to connect. A short wait here is
+    # cheap insurance against that race.
+    Write-Host "Waiting 15s for the network authorization to propagate..." -ForegroundColor Yellow
+    Start-Sleep -Seconds 15
+
     # Dump AND restore both run entirely inside the local postgres container's
     # own shell (pg_dump piped straight to psql, over TCP out to Cloud SQL's
     # public IP) -- deliberately NOT round-tripped through a PowerShell
@@ -180,10 +248,33 @@ if ($alreadyMigrated) {
     # particular) is not something you want anywhere near the middle of a
     # SQL dump containing UTF-8 nicknames (accents, etc.) -- a stray BOM byte
     # at the start is enough to make psql choke on the very first statement.
+    #
+    # 13 sept 2026 -- added -v ON_ERROR_STOP=1. Without it, psql silently
+    # continues past a failed statement and still exits 0 at the end -- this
+    # is exactly what happened deploying to a fresh project: EVERY table
+    # failed to create (real cause still unconfirmed -- most likely the
+    # authorized-networks race above), the script reported "Migration done."
+    # with a totally empty database, and the app only surfaced this later as
+    # a Prisma P2021 "table does not exist" on the first real query (login).
+    # With ON_ERROR_STOP=1, the exact same failure now makes psql exit
+    # non-zero immediately, which the existing $restoreExitCode check below
+    # already correctly turns into a loud `throw` instead of a silent lie.
     Write-Host "Restoring into Cloud SQL (this can take a minute)..." -ForegroundColor Yellow
-    $innerCmd = "pg_dump -U loupgarou -d loupgarou --no-owner --no-privileges | PGPASSWORD='$DbPassword' PGSSLMODE=require psql -h $SqlPublicIp -U $DbUser -d $DbName"
-    docker compose exec -T postgres sh -c $innerCmd
-    $restoreExitCode = $LASTEXITCODE
+    if ($RestoreFromDump) {
+        # Custom-format dump restored by a throwaway postgres:16 container
+        # (same major version as Cloud SQL). The file is mounted read-only
+        # and never passes through PowerShell, so no encoding issue.
+        # --exit-on-error plays the same role as ON_ERROR_STOP=1 below.
+        $dumpDir  = Split-Path -Parent $RestoreFromDump
+        $dumpName = Split-Path -Leaf $RestoreFromDump
+        docker run --rm -v "${dumpDir}:/dump:ro" -e "PGPASSWORD=$DbPassword" -e PGSSLMODE=require postgres:16 `
+            pg_restore --no-owner --no-privileges --exit-on-error -h $SqlPublicIp -U $DbUser -d $DbName "/dump/$dumpName"
+        $restoreExitCode = $LASTEXITCODE
+    } else {
+        $innerCmd = "pg_dump -U loupgarou -d loupgarou --no-owner --no-privileges | PGPASSWORD='$DbPassword' PGSSLMODE=require psql -v ON_ERROR_STOP=1 -h $SqlPublicIp -U $DbUser -d $DbName"
+        docker compose exec -T postgres sh -c $innerCmd
+        $restoreExitCode = $LASTEXITCODE
+    }
     # Revoke the temporary authorization no matter what -- never leave Cloud
     # SQL's public IP open to the internet just because the restore failed.
     Write-Host "Revoking the temporary authorization (Cloud Run connects via the private Cloud SQL connector, not the public IP)..." -ForegroundColor Yellow
@@ -191,7 +282,7 @@ if ($alreadyMigrated) {
 
     if ($restoreExitCode -ne 0) { throw "Restore into Cloud SQL failed (exit code $restoreExitCode) -- see the psql output above. The temporary IP authorization has already been revoked." }
 
-    New-Item -Path (Join-Path $PSScriptRoot ".cloudsql-migrated") -ItemType File -Force | Out-Null
+    New-Item -Path $MigratedMarker -ItemType File -Force | Out-Null
     Write-Host "Migration done." -ForegroundColor Green
 }
 
@@ -343,7 +434,7 @@ Write-Host "   run (after temporarily re-authorizing your IP, same as step 2):" 
 Write-Host "     gcloud sql instances patch $SqlInstance --authorized-networks=`"<your-ip>/32`"" -ForegroundColor White
 Write-Host "     docker run --rm -e DATABASE_URL=`"postgresql://${DbUser}:<password>@<cloud-sql-ip>:5432/${DbName}?sslmode=require`" ${ServerImage}:latest npx prisma db push --skip-generate --accept-data-loss" -ForegroundColor White
 Write-Host "     gcloud sql instances patch $SqlInstance --clear-authorized-networks" -ForegroundColor White
-Write-Host " - DB password is in .cloudsql-db-password.txt (gitignored) -- back it up" -ForegroundColor Yellow
+Write-Host " - DB password is in $(Split-Path -Leaf (Get-StateFile ".cloudsql-db-password" ".txt")) (gitignored) -- back it up" -ForegroundColor Yellow
 Write-Host "   somewhere safe; it's not recoverable from GCP, only resettable." -ForegroundColor Yellow
 Write-Host " - Re-running this whole script is safe: it reuses the existing Cloud SQL" -ForegroundColor Yellow
 Write-Host "   instance and skips the data migration (see .cloudsql-migrated)." -ForegroundColor Yellow

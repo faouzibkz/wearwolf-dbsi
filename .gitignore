@@ -25,3 +25,8 @@ infra/aws/images-*.json
 .cloudsql-db-password.txt
 .cloudsql-migrated
 loupgarou-dump.sql
+# Per-project variants (deploy-cloudrun.ps1 -ProjectId / migrate-to-new-gcp.ps1)
+.cloudsql-db-password.*.txt
+.cloudsql-migrated.*
+# Live production DB dumps made by migrate-to-new-gcp.ps1
+/migration-dumps/

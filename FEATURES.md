@@ -574,6 +574,30 @@ Wael (autre développeur sur le repo) a ouvert une branche `wael` avec un seul c
 
 ---
 
+## 31. Migration vers un autre projet GCP, avec les données live (13 déc. 2026) — 🟡 Écrit, pas encore exécuté
+
+**Contexte** : l'utilisateur veut déplacer le jeu sur le projet GCP d'un ami, avec **toutes** les données (comptes, classements, historique). Version en ligne au moment de l'écriture : `bac699f` sur les 3 services Cloud Run du projet `project-cd86f6ad-153d-482d-a67`.
+
+**Piège identifié** : depuis le déploiement du 13 sept., la source de vérité est le **Cloud SQL de production**, plus le Postgres docker-compose local (resté figé depuis). `deploy-cloudrun.ps1` copiait toujours depuis le local : relancé tel quel sur un nouveau projet, il aurait migré des données périmées. Deuxième piège : le fichier de mot de passe `.cloudsql-db-password.txt` était unique, donc un déploiement vers un 2ᵉ projet l'aurait **écrasé**, rendant la base de production illisible.
+
+**Changements** :
+- `deploy-cloudrun.ps1` : paramètres `-ProjectId` (défaut : projet actuel, comportement inchangé) et `-RestoreFromDump <fichier .dump>` (restauration `pg_restore --exit-on-error` via un conteneur `postgres:16` jetable, au lieu du Postgres local). Mot de passe et marqueur de migration désormais **par projet** (`.cloudsql-db-password.<projet>.txt`, `.cloudsql-migrated.<projet>`) ; les anciens fichiers sans suffixe restent lus pour le projet par défaut uniquement. Refuse de restaurer un dump sur une instance qui existait déjà.
+- `migrate-to-new-gcp.ps1` (nouveau) : vérifications préalables (accès aux 2 projets, facturation activée, Docker, mot de passe source) → option `-FreezeSource` (proxy source en ingress `internal`, plus aucune écriture après le dump) → `pg_dump -Fc` du Cloud SQL **live** dans `migration-dumps/` + comptage exact des lignes de chaque table → `deploy-cloudrun.ps1 -ProjectId <cible> -RestoreFromDump` → recomptage côté cible et comparaison table par table → health check. Les réseaux autorisés de Cloud SQL sont rouverts temporairement à l'IP de la machine puis remis **exactement** comme avant. Mode `-DumpOnly` = répétition sans risque (lecture seule sur la prod).
+- `.gitignore` : fichiers par projet + `/migration-dumps/` (dump de données réelles, jamais committé).
+
+**Statut des tests** : les deux scripts passent le parseur PowerShell ; requêtes gcloud en lecture vérifiées contre le vrai projet. **Non exécutés** : ni `-DumpOnly`, ni la migration complète (pas encore de projet cible ; Docker Desktop éteint pendant la session, donc la requête SQL de comptage n'a pas été testée non plus).
+
+**Utilisation** : l'ami ajoute le compte Google de l'utilisateur comme **Owner** de son projet (facturation activée), puis :
+```powershell
+.\migrate-to-new-gcp.ps1 -TargetProjectId <id-projet-ami> -DumpOnly     # répétition
+.\migrate-to-new-gcp.ps1 -TargetProjectId <id-projet-ami> -FreezeSource # vraie migration
+```
+Après migration : nouvelle URL proxy à partager, tout le monde se reconnecte une fois (nouveau domaine + nouveau secret JWT), comptes et classements intacts.
+
+**Rollback** : tag `feature-gcp-project-migration` ; `git revert <commit>` pour annuler. Côté GCP : `gcloud run services update loupgarou-proxy --project=project-cd86f6ad-153d-482d-a67 --region=europe-west1 --ingress=all` rouvre l'ancien site si `-FreezeSource` a été utilisé (rien n'est supprimé sur l'ancien projet par le script).
+
+---
+
 ## Recommandation pour la suite
 
 Fait et déployé (Phases 1, 2a, 2b, 3 — en production, cahier de charge #1) :
