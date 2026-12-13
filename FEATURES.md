@@ -594,7 +594,7 @@ Wael (autre développeur sur le repo) a ouvert une branche `wael` avec un seul c
 ```
 Après migration : nouvelle URL proxy à partager, tout le monde se reconnecte une fois (nouveau domaine + nouveau secret JWT), comptes et classements intacts.
 
-**Rollback** : tag `feature-gcp-project-migration` ; `git revert <commit>` pour annuler. Côté GCP : `gcloud run services update loupgarou-proxy --project=project-cd86f6ad-153d-482d-a67 --region=europe-west1 --ingress=all` rouvre l'ancien site si `-FreezeSource` a été utilisé (rien n'est supprimé sur l'ancien projet par le script).
+**Commit** : `e39c36a` — **Tag de rollback** : `feature-gcp-project-migration` ; annuler avec `git revert e39c36a`. Côté GCP : `gcloud run services update loupgarou-proxy --project=project-cd86f6ad-153d-482d-a67 --region=europe-west1 --ingress=all` rouvre l'ancien site si `-FreezeSource` a été utilisé (rien n'est supprimé sur l'ancien projet par le script).
 
 ---
 
