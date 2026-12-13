@@ -574,7 +574,7 @@ Wael (autre développeur sur le repo) a ouvert une branche `wael` avec un seul c
 
 ---
 
-## 31. Migration vers un autre projet GCP, avec les données live (13 déc. 2026) — 🟡 Écrit, pas encore exécuté
+## 31. Migration vers un autre projet GCP, avec les données live (13 déc. 2026) — ✅ Exécutée
 
 **Contexte** : l'utilisateur veut déplacer le jeu sur le projet GCP d'un ami, avec **toutes** les données (comptes, classements, historique). Version en ligne au moment de l'écriture : `bac699f` sur les 3 services Cloud Run du projet `project-cd86f6ad-153d-482d-a67`.
 
@@ -593,6 +593,12 @@ Wael (autre développeur sur le repo) a ouvert une branche `wael` avec un seul c
 .\migrate-to-new-gcp.ps1 -TargetProjectId <id-projet-ami> -FreezeSource # vraie migration
 ```
 Après migration : nouvelle URL proxy à partager, tout le monde se reconnecte une fois (nouveau domaine + nouveau secret JWT), comptes et classements intacts.
+
+**Exécution (13 déc. 2026, ~22:10–22:55)** : cible `project-32104ed3-70e3-41b9-ab8` (projet d'un ami, utilisateur Owner). Répétition `-DumpOnly` OK, puis migration réelle avec `-FreezeSource`. Deux incidents :
+- Docker Desktop a cessé de répondre pendant le `pg_restore` (bloqué 10 min, même `docker ps` ne répondait plus). Restore arrêté, Docker Desktop + WSL redémarrés, base cible supprimée/recréée vide, restore refait à la main depuis le dump pris après le gel (22:13) : 7 tables identiques à la source (User 50, Game 169, PlayerRecord 853, UserBadge 128, RoleDifficulty 13).
+- Pendant la reprise, la facturation du projet source `project-cd86f6ad-…` a été coupée (Cloud Run `BILLING_DISABLED`, Cloud SQL `SUSPENDED`). Reprise donc faite directement avec `deploy-cloudrun.ps1 -ProjectId <cible>` (marqueur de migration posé à la main, restore sauté), sans plus toucher à la source.
+Vérifié après déploiement : `/health` OK via le proxy, page d'accueil 200, `/api/auth/login` répond 401 sur un faux compte (base atteinte, pas d'erreur 500), aucune erreur dans les logs serveur, classement affiché avec les vrais joueurs et ratings. **Non vérifié** : connexion avec un vrai compte, partie complète.
+**Nouvelle URL à partager** : https://loupgarou-proxy-akacuipd7a-ew.a.run.app — images taguées `3538bde` (code applicatif identique à `bac699f`).
 
 **Commit** : `e39c36a` — **Tag de rollback** : `feature-gcp-project-migration` ; annuler avec `git revert e39c36a`. Côté GCP : `gcloud run services update loupgarou-proxy --project=project-cd86f6ad-153d-482d-a67 --region=europe-west1 --ingress=all` rouvre l'ancien site si `-FreezeSource` a été utilisé (rien n'est supprimé sur l'ancien projet par le script).
 
