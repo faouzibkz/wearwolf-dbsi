@@ -313,7 +313,24 @@ Assert-LastExitCode "server image push failed"
 docker push "${ServerImage}:latest"
 Assert-LastExitCode "server image push (latest tag) failed"
 
-$AuthJwtSecret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+# 14 dec 2026 -- reuse the session-signing secret of the server that is
+# already deployed in this project, if any. Generating a new one on every
+# deploy (the old behaviour) silently logged EVERY player out after each
+# update. A brand-new project still gets a fresh random secret.
+$AuthJwtSecret = $null
+$existingServerJson = gcloud run services list --region=$Region --filter="metadata.name=$ServerService" --format=json 2>$null
+if ($LASTEXITCODE -eq 0 -and $existingServerJson) {
+    $existingServer = @($existingServerJson | Out-String | ConvertFrom-Json)
+    if ($existingServer.Count -gt 0) {
+        $AuthJwtSecret = ($existingServer[0].spec.template.spec.containers[0].env | Where-Object { $_.name -eq "AUTH_JWT_SECRET" } | Select-Object -First 1).value
+    }
+}
+if ($AuthJwtSecret) {
+    Write-Host "Reusing the existing AUTH_JWT_SECRET -- players stay logged in." -ForegroundColor Yellow
+} else {
+    $AuthJwtSecret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+    Write-Host "No existing server found -- generated a new AUTH_JWT_SECRET." -ForegroundColor Yellow
+}
 $DatabaseUrl = "postgresql://${DbUser}:${DbPassword}@localhost/${DbName}?host=/cloudsql/${ConnectionName}&schema=public"
 
 # CORS_ORIGIN is a placeholder for now -- step 6 below patches it to the real
