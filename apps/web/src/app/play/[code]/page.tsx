@@ -22,10 +22,17 @@ import {
   type RoleId,
   type WolfRoomStatePayload,
   type WolfChatMessagePayload,
+  type SpectatorJoinResult,
 } from "@loupgarou/shared";
 import { emitWithAck, getSocket } from "@/lib/socket";
 import { startClockSync } from "@/lib/serverClock";
-import { loadAdminSession, loadPlayerSession, savePlayerSession, type PlayerSession } from "@/lib/session";
+import {
+  loadAdminSession,
+  loadPlayerSession,
+  loadSpectatorSession,
+  savePlayerSession,
+  type PlayerSession,
+} from "@/lib/session";
 import {
   playChefFanfare,
   playDeathBell,
@@ -45,6 +52,7 @@ import { LiveVoteList } from "@/components/LiveVoteList";
 import { WolfChat } from "@/components/WolfChat";
 import { AfterlifeChat } from "@/components/AfterlifeChat";
 import { EndGamePanel } from "@/components/EndGamePanel";
+import { SpectatorIndicator } from "@/components/SpectatorIndicator";
 //import { NotesButton } from "@/components/NotesButton";
 //import { RoleCompositionButton } from "@/components/RoleCompositionButton";
 
@@ -94,6 +102,10 @@ export default function PlayPage() {
   const code = params.code.toUpperCase();
 
   const [session, setSession] = useState<PlayerSession | null>(null);
+  // 14 déc. 2026 — true when this tab watches the game as a spectator (no
+  // seat: `session` then holds an empty playerId, so `me` is always null and
+  // every action panel below stays hidden — they're all gated on `me`).
+  const [isSpectator, setIsSpectator] = useState(false);
   const [state, setState] = useState<GameStatePublic | null>(null);
   const [role, setRole] = useState<RoleId | null>(null);
   const [wolfTeammates, setWolfTeammates] = useState<{ id: string; nickname: string }[]>([]);
@@ -149,11 +161,17 @@ export default function PlayPage() {
 
   useEffect(() => {
     const stored = loadPlayerSession(code);
-    if (!stored) {
+    // 14 déc. 2026 — no seat in this game, but this browser chose to watch
+    // it (join page's "spectate?" popup): spectator mode.
+    const spectatorSession = stored ? null : loadSpectatorSession(code);
+    if (!stored && !spectatorSession) {
       router.replace(`/join?code=${code}`);
       return;
     }
-    setSession(stored);
+    const spectating = !stored;
+    const myPlayerId = stored?.playerId ?? "";
+    setIsSpectator(spectating);
+    setSession(stored ?? { gameCode: code, playerId: "", reconnectToken: "", nickname: spectatorSession!.name });
 
     const adminSession = loadAdminSession();
     if (adminSession && adminSession.gameCode === code) {
@@ -165,6 +183,16 @@ export default function PlayPage() {
 
     async function reconnect() {
       setSocketConnected(true);
+      if (spectating) {
+        try {
+          const result = await emitWithAck<SpectatorJoinResult>(SOCKET_EVENTS.SPECTATOR_JOIN, { gameCode: code });
+          // Has a seat after all (e.g. was a player on another device): use it.
+          if ("alreadyPlayer" in result) router.replace(`/join?code=${code}`);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Impossible de regarder cette partie.");
+        }
+        return;
+      }
       try {
         await emitWithAck(SOCKET_EVENTS.PLAYER_RECONNECT, {
           gameCode: code,
@@ -183,6 +211,8 @@ export default function PlayPage() {
     socket.on("disconnect", handleDisconnect);
 
     socket.on(SOCKET_EVENTS.GAME_STATE, (s: GameStatePublic) => {
+      // Belt and braces: only ever render THIS page's game.
+      if (s.code.toUpperCase() !== code) return;
       setState(s);
       if (s.phase !== "NIGHT") {
         setPrompt(null);
@@ -223,7 +253,7 @@ export default function PlayPage() {
       if (
         s.phase === "DAY_VOTE" &&
         s.dayVoteCurrentVoterId &&
-        s.dayVoteCurrentVoterId === stored!.playerId &&
+        s.dayVoteCurrentVoterId === myPlayerId &&
         s.dayVoteCurrentVoterId !== prevDayVoteVoterRef.current
       ) {
         playYourTurnChime(soundEnabledRef.current);
@@ -309,12 +339,13 @@ export default function PlayPage() {
         gameCode: payload.gameCode,
         playerId: payload.playerId,
         reconnectToken: payload.reconnectToken,
-        nickname: stored!.nickname,
+        nickname: stored?.nickname ?? "",
       });
       router.replace(`/play/${payload.gameCode}`);
     });
 
     return () => {
+      if (spectating) emitWithAck(SOCKET_EVENTS.SPECTATOR_LEAVE, {}).catch(() => {});
       socket.off("connect", reconnect);
       socket.off("disconnect", handleDisconnect);
       socket.off(SOCKET_EVENTS.GAME_STATE);
@@ -377,8 +408,8 @@ export default function PlayPage() {
           <p className="text-xs text-night-600 uppercase tracking-wide">Partie {state.code}</p>
           <h1 className="font-display text-xl text-gold-300 flex items-center gap-2 flex-wrap">
             {me?.isChef && "👑 "}
-            {session.nickname}
-            {!me?.isAlive && " (spectateur)"}
+            {isSpectator ? <>👁 {session.nickname} — spectateur</> : session.nickname}
+            {!isSpectator && !me?.isAlive && " (spectateur)"}
             {/* Persistent role badge: always visible from the moment the role
                 is assigned, regardless of phase, so anyone who was AFK when
                 the game started (or reconnects mid-game) can still check
@@ -399,6 +430,15 @@ export default function PlayPage() {
         </div>
         <CountdownTimer endsAt={state.phaseEndsAt} />
       </header>
+
+      {isSpectator && (
+        <p className="-mt-4 text-xs text-night-100/50">
+          Vous regardez la partie en direct, sans voir les rôles.{" "}
+          <a href="/" className="underline hover:text-night-100/80">
+            Quitter
+          </a>
+        </p>
+      )}
 
       {/* 18 août 2026 (§27) — the game auto-pauses (freezes every countdown,
           no auto-skip) the instant the player it's currently waiting on
@@ -498,6 +538,8 @@ export default function PlayPage() {
 
       {barbieReveal && <BarbieRevealOverlay result={barbieReveal} onDone={() => setBarbieReveal(null)} />}
 
+      <SpectatorIndicator names={state.spectators ?? []} />
+
       {/* Cahier de charge #2 §17.3 — persistent across every phase (unlike
           the wolf room, which only ever appears inside the NIGHT case
           below): once dead, a player keeps this chat available for the
@@ -535,7 +577,8 @@ export default function PlayPage() {
           mvpState={mvpState}
           mvpResult={mvpResult}
           gameCode={code}
-          hostToken={hostToken}
+          hostToken={isSpectator ? null : hostToken}
+          readOnly={isSpectator}
         />
       ) : (
         <PhaseView
@@ -702,7 +745,7 @@ function PhaseView({
           <h2 className="font-display text-lg text-gold-300">Élection du Chef du village</h2>
           {role && <RoleCard roleId={role} compact teammates={wolfTeammates} />}
           <p className="text-sm text-night-100/70">
-            {state.candidates.length}/3 candidats. {me?.isAlive ? "" : "Vous êtes éliminé(e)."}
+            {state.candidates.length}/3 candidats. {me && !me.isAlive ? "Vous êtes éliminé(e)." : ""}
           </p>
           {me?.isAlive && !state.candidates.includes(me.id) && state.candidates.length < 3 && (
             <button

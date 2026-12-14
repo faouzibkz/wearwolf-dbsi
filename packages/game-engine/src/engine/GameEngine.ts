@@ -11,7 +11,7 @@ import type {
   RoleId,
   Team,
 } from "@loupgarou/shared";
-import { CHEF_TITLE, DEFAULT_GAME_CONFIG, ROLE_IDS, ROLE_METADATA } from "@loupgarou/shared";
+import { CHEF_TITLE, DEFAULT_GAME_CONFIG, GAME_ALREADY_STARTED_ERROR, ROLE_IDS, ROLE_METADATA } from "@loupgarou/shared";
 import type { EngineContext, GameInternalState, InternalPlayer, NightScratch } from "../internalTypes";
 import type { GameEvent } from "../events";
 import { generateGameCode, generatePlayerId, generateReconnectToken } from "../util/ids";
@@ -151,7 +151,7 @@ export class GameEngine {
   // -------------------------------------------------------------------
 
   addPlayer(nickname: string): InternalPlayer {
-    if (this.state.phase !== "LOBBY") throw new Error("La partie a déjà commencé.");
+    if (this.state.phase !== "LOBBY") throw new Error(GAME_ALREADY_STARTED_ERROR);
     const trimmed = nickname.trim();
     if (!trimmed) throw new Error("Le pseudo ne peut pas être vide.");
     const taken = [...this.state.players.values()].some(

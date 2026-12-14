@@ -604,6 +604,30 @@ Vérifié après déploiement : `/health` OK via le proxy, page d'accueil 200, `
 
 ---
 
+## 32. Rôles leurres dans l'Afterlife pour les joueurs marqués + mode spectateur (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+
+Base : la version en ligne sur le projet GCP de l'ami (`3538bde`, code applicatif = `bac699f`). Tag du point de retour : `pre-afterlife-decoys-spectator`.
+
+### A. Joueurs marqués : rôles leurres dans l'Afterlife
+**Problème réel** : des joueurs morts lisent tous les rôles dans l'Afterlife et les transmettent aux vivants.
+- **Marquage caché** : dans l'écran Maître du Jeu (lobby ET en cours de partie), **maintenir le doigt / le clic 2 secondes** sur le nom d'un joueur le marque ou le démarque. Seul indice visible : un minuscule point pâle à côté du nom, côté admin uniquement. Un appui court garde son comportement normal (en partie : révéler le rôle). Valable pour **cette partie seulement** (rien n'est enregistré en base, une revanche repart de zéro). N'importe quel admin peut l'utiliser.
+- **Effet** : un joueur marqué qui meurt voit dans l'Afterlife : son rôle et celui des autres marqués = **vrais** ; les **morts** = vrais (déjà publics via l'annonce de mort, sinon la ruse se verrait) ; **tous les vivants non marqués = rôles leurres**. Les joueurs non marqués voient tout comme avant.
+- **Leurres** (`apps/server/src/socket/afterlifeDecoys.ts`) : vrais rôles de ces joueurs mélangés entre eux → même composition (nombre de loups, etc.), personne n'affiche son vrai rôle quand c'est mathématiquement possible (si une même carte est majoritaire, par ex. 4 villageois sur 6, le minimum incompressible `2×max − n` en affiche un vrai). **Stables** : identiques d'un rafraîchissement à l'autre et pour tous les marqués ; quand quelqu'un meurt, seul le strict nécessaire change (en test : 1 seul leurre modifié).
+- Serveur : `ADMIN_TOGGLE_PLAYER_MARK`, marques dans `gameRegistry` (mémoire, par partie), liste des marqués envoyée uniquement dans `ADMIN_STATE`.
+
+### B. Mode spectateur
+- Un compte **connecté** qui entre le code d'une partie **déjà commencée** voit « La partie a déjà commencé — Voulez-vous la regarder en spectateur ? » → **Oui, regarder** ouvre l'écran de jeu normal (phases, chrono, débats, votes en direct, morts) **sans aucun rôle**, ni prompt, ni chat des loups, ni Afterlife ; fin de partie en lecture seule (pas de vote MVP). Lien « Quitter ». Un compte déjà joueur de la partie récupère sa place comme avant.
+- **Pastille rouge « Spectateurs N »** en bas à droite pour tout le monde (joueurs, admin, spectateurs) dès qu'il y a au moins un spectateur ; un appui ouvre la liste des noms (noms de compte), fermeture par ✕, nouvel appui sur la pastille, appui ailleurs ou Échap. Fermer l'onglet retire le nom immédiatement ; recharger la page ne crée pas de doublon.
+- Sécurité : le socket spectateur ne rejoint que la salle publique de la partie et n'a ni `gameCode` ni `playerId` → aucune action de joueur/admin possible ; il quitte proprement la partie regardée s'il devient joueur/admin ailleurs (`SPECTATOR_LEAVE` / `stopSpectating`).
+
+### Vérifications
+- Tests (exécutés dans l'image Docker du serveur, le `node_modules` local étant incomplet) : moteur **197/197**, rating **37/37**, serveur **165/165** dont 9 nouveaux (`afterlifeDecoys.test.ts`). `tsc` serveur : aucune nouvelle erreur (seules restent les erreurs Prisma préexistantes de `db/persistence.ts`). Build Next.js (avec vérification de types) OK.
+- Test en conditions réelles sur la stack Docker **locale** avec 10 bots + 1 bot spectateur + l'admin dans le navigateur : marquage par appui long (lobby et en partie, appui court sans effet / révèle le rôle), vue Afterlife d'un marqué (leurres) vs non marqué (tout vrai), stabilité après une mort, popup spectateur, écran spectateur PC et mobile (375×812), pastille + liste (ouverture/fermeture), départ d'un spectateur, fin de partie en lecture seule. Le bot spectateur n'a reçu **que** des `game:state` (0 évènement privé, 0 rôle de vivant).
+- **Non testé** : vrai téléphone (iOS/Android) — émulation mobile seulement ; appui long simulé par évènements pointeur.
+- Corrigé au passage : un spectateur voyait « Vous êtes éliminé(e) » pendant l'élection du Chef.
+
+---
+
 ## Recommandation pour la suite
 
 Fait et déployé (Phases 1, 2a, 2b, 3 — en production, cahier de charge #1) :

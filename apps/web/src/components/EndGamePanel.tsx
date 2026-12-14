@@ -17,9 +17,11 @@ interface EndGamePanelProps {
   gameCode: string;
   /** Non-null exactly when this browser is also the original host of this game — see play/[code]/page.tsx's doc comment. Gates the replay buttons: only the original host can relaunch. */
   hostToken: string | null;
+  /** 14 déc. 2026 — spectators see the results and the MVP outcome, but can't vote. */
+  readOnly?: boolean;
 }
 
-export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode, hostToken }: EndGamePanelProps) {
+export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode, hostToken, readOnly = false }: EndGamePanelProps) {
   const s = stats as EndGameStats;
   return (
     <section className="space-y-6 animate-fade-in">
@@ -43,7 +45,15 @@ export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode,
           </div>
         ))}
       </div>
-      <MvpVotePanel roleReveal={s.roleReveal} myPlayerId={myPlayerId} mvpState={mvpState} mvpResult={mvpResult} />
+      {readOnly ? (
+        mvpResult ? (
+          <MvpVotePanel roleReveal={s.roleReveal} myPlayerId={myPlayerId} mvpState={mvpState} mvpResult={mvpResult} />
+        ) : (
+          <p className="text-center text-sm text-night-100/50">🏅 Les joueurs votent pour le MVP de la partie…</p>
+        )
+      ) : (
+        <MvpVotePanel roleReveal={s.roleReveal} myPlayerId={myPlayerId} mvpState={mvpState} mvpResult={mvpResult} />
+      )}
       {hostToken && (
         <ReplayPanel
           gameCode={gameCode}

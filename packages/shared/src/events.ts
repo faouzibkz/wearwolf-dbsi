@@ -53,6 +53,11 @@ export const SOCKET_EVENTS = {
   ADMIN_SAVE_PRESET: "admin:savePreset",
   ADMIN_LIST_PRESETS: "admin:listPresets",
   ADMIN_SET_SOUND_EFFECTS: "admin:setSoundEffects", // togglable anytime, unlike the rest of GameConfig
+  // 14 déc. 2026 — hidden per-game player mark (long-press on a name in the
+  // admin screen). A marked player who dies sees decoy roles for every
+  // living unmarked player in the Afterlife (see apps/server/src/socket/
+  // afterlifeDecoys.ts). Admin-only; never appears in any player payload.
+  ADMIN_TOGGLE_PLAYER_MARK: "admin:togglePlayerMark",
 
   // --- admin: read models ---
   ADMIN_STATE: "admin:state", // full state incl. every role + logs
@@ -129,6 +134,14 @@ export const SOCKET_EVENTS = {
   AFTERLIFE_ROOM_STATE: "afterlife:roomState",
   AFTERLIFE_CHAT_MESSAGE: "afterlife:chatMessage",
   AFTERLIFE_CHAT_SEND: "afterlife:chatSend",
+
+  // --- 14 déc. 2026 — spectator mode: a logged-in account that enters the
+  // code of a game that has already started can watch it live (public
+  // information only: same GAME_STATE / NIGHT_STEP_STATE / notifications
+  // as any player, never a role, a prompt, the wolf room or the Afterlife).
+  // Everyone sees who is watching via GameStatePublic.spectators. ---
+  SPECTATOR_JOIN: "spectator:join",
+  SPECTATOR_LEAVE: "spectator:leave",
 
   // --- sorciere ---
   SORCIERE_PROMPT: "sorciere:prompt",
@@ -563,7 +576,26 @@ export interface AdminStatePayload {
    * PREVIOUS game's settings, not a blank slate).
    */
   config: GameConfig;
+  /** 14 déc. 2026 — ids of players marked with ADMIN_TOGGLE_PLAYER_MARK in this game. Admin-only. */
+  markedPlayerIds?: string[];
 }
+
+export interface AdminTogglePlayerMarkPayload {
+  playerId: string;
+}
+
+export interface SpectatorJoinPayload {
+  gameCode: string;
+}
+
+/**
+ * `alreadyPlayer`: this account has a seat in the game — the client should
+ * go through the normal PLAYER_JOIN (which resumes the seat) instead.
+ */
+export type SpectatorJoinResult = { spectating: true } | { alreadyPlayer: true };
+
+/** Exact error text of GameEngine.addPlayer once the game left LOBBY — the join page keys the spectate offer on it. */
+export const GAME_ALREADY_STARTED_ERROR = "La partie a déjà commencé.";
 
 export interface GameEndedPayload {
   stats: EndGameStats;

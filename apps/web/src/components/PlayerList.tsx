@@ -1,6 +1,7 @@
 "use client";
 
 import { ROLE_METADATA, type PlayerPublic } from "@loupgarou/shared";
+import { useLongPress } from "@/lib/useLongPress";
 
 export function PlayerList({
   players,
@@ -16,6 +17,10 @@ export function PlayerList({
   // un-sanitized state) passes this true — the admin genuinely needs to
   // see who's actually disconnected to manage the game; nobody else does.
   showConnectionStatus = false,
+  // 14 déc. 2026 — admin console only: holding a name toggles the hidden
+  // player mark (see ADMIN_TOGGLE_PLAYER_MARK), shown as a tiny dim dot.
+  onLongPress,
+  markedIds = [],
 }: {
   players: PlayerPublic[];
   highlightId?: string | null;
@@ -24,7 +29,10 @@ export function PlayerList({
   onSelect?: (id: string) => void;
   disabledIds?: string[];
   showConnectionStatus?: boolean;
+  onLongPress?: (id: string) => void;
+  markedIds?: string[];
 }) {
+  const bindLongPress = useLongPress((id) => onLongPress?.(id));
   return (
     <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {players.map((p) => {
@@ -33,6 +41,7 @@ export function PlayerList({
         return (
           <li
             key={p.id}
+            {...(onLongPress ? bindLongPress(p.id) : {})}
             onClick={() => clickable && onSelect?.(p.id)}
             className={[
               "rounded-lg border px-3 py-2 text-sm flex items-center justify-between gap-2 transition",
@@ -53,6 +62,7 @@ export function PlayerList({
             </span>
             <span className="flex items-center gap-1 shrink-0">
               {p.isChef && <span title="Chef du village">👑</span>}
+              {markedIds.includes(p.id) && <span className="w-1 h-1 rounded-full bg-night-100/40" aria-hidden />}
               {showConnectionStatus && !p.isConnected && p.isAlive && (
                 <span className="text-xs text-night-600" title="Déconnecté">
                   ⚡

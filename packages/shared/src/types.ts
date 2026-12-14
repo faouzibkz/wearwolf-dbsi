@@ -559,6 +559,15 @@ export interface GameStatePublic {
    * available the whole game, even if they missed the announcement.
    */
   roleComposition: Partial<Record<RoleId, number>> | null;
+  /**
+   * 14 déc. 2026 — account names of everyone currently watching this game
+   * as a spectator (joined with the code after it started; see
+   * SOCKET_EVENTS.SPECTATOR_JOIN). Not engine state: the engine never knows
+   * about spectators — apps/server's broadcastGameState fills this in from
+   * gameRegistry on every broadcast. Optional so engine-built states (and
+   * every existing test fixture) stay valid without it.
+   */
+  spectators?: string[];
 }
 
 export interface EndGameStats {

@@ -51,7 +51,10 @@ function sanitizeForRoom(state: GameStatePublic): GameStatePublic {
  */
 export function broadcastGameState(io: Server, engine: GameEngine): void {
   const code = engine.getCode();
-  const fullState = engine.getPublicState();
+  // 14 déc. 2026 — spectator names are server-side bookkeeping, not engine
+  // state (see GameStatePublic.spectators), so they're merged in here, the
+  // one place every state broadcast goes through.
+  const fullState: GameStatePublic = { ...engine.getPublicState(), spectators: gameRegistry.getSpectatorNames(code) };
   io.to(roomForGame(code)).emit(SOCKET_EVENTS.GAME_STATE, sanitizeForRoom(fullState));
 
   const adminSocketId = gameRegistry.getAdminSocket(code);
@@ -64,6 +67,7 @@ export function broadcastGameState(io: Server, engine: GameEngine): void {
       roles: engine.getAdminRoles(),
       logs: engine.getLogs(),
       config: engine.getConfig(),
+      markedPlayerIds: [...gameRegistry.getMarkedPlayerIds(code)],
     };
     io.to(adminSocketId).emit(SOCKET_EVENTS.ADMIN_STATE, payload);
   }

@@ -6,6 +6,8 @@ import {
 } from "@loupgarou/shared";
 import type { GameEngine } from "@loupgarou/game-engine";
 import { roomForPlayer } from "./broadcast.js";
+import { gameRegistry } from "../gameRegistry.js";
+import { computeDecoyRoles, type DecoyAssignment } from "./afterlifeDecoys.js";
 
 /**
  * Cahier de charge #2 §17.3 — the Afterlife chat. Deliberately modeled
@@ -39,12 +41,34 @@ export function pushAfterlifeRoomState(io: Server, engine: GameEngine): void {
     roleId: p.roleId,
     isAlive: p.isAlive,
   }));
-
   const payload: AfterlifeRoomStatePayload = { members, allPlayers };
+
+  // 14 déc. 2026 — marked players (admin long-press, see
+  // ADMIN_TOGGLE_PLAYER_MARK) get the same payload except every LIVING
+  // UNMARKED player shows a decoy role (see afterlifeDecoys.ts for the
+  // rules). Built only when a marked player is actually in the Afterlife.
+  const marked = gameRegistry.getMarkedPlayerIds(engine.getCode());
+  let decoyPayload: AfterlifeRoomStatePayload | null = null;
+  if (memberIds.some((id) => marked.has(id))) {
+    const decoyTargets = players
+      .filter((p) => p.isAlive && !marked.has(p.id))
+      .map((p) => ({ id: p.id, roleId: p.roleId }));
+    const decoys = computeDecoyRoles(decoyTargets, previousDecoys.get(engine) ?? null);
+    previousDecoys.set(engine, decoys);
+    decoyPayload = {
+      members,
+      allPlayers: allPlayers.map((p) => ({ ...p, roleId: decoys.get(p.id) ?? p.roleId })),
+    };
+  }
+
   for (const id of memberIds) {
-    io.to(roomForPlayer(id)).emit(SOCKET_EVENTS.AFTERLIFE_ROOM_STATE, payload);
+    const forMember = decoyPayload && marked.has(id) ? decoyPayload : payload;
+    io.to(roomForPlayer(id)).emit(SOCKET_EVENTS.AFTERLIFE_ROOM_STATE, forMember);
   }
 }
+
+/** Last decoy assignment per game — keeps decoys stable between broadcasts (see computeDecoyRoles). Dies with the engine. */
+const previousDecoys = new WeakMap<GameEngine, DecoyAssignment>();
 
 export function relayAfterlifeChatMessage(
   io: Server,

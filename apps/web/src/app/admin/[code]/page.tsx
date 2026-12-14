@@ -19,6 +19,17 @@ import { emitWithAck, getSocket } from "@/lib/socket";
 import { startClockSync } from "@/lib/serverClock";
 import { loadAdminSession } from "@/lib/session";
 import { PlayerList } from "@/components/PlayerList";
+import { SpectatorIndicator } from "@/components/SpectatorIndicator";
+import { useLongPress } from "@/lib/useLongPress";
+
+/**
+ * 14 déc. 2026 — hidden player mark (hold a player's name for 2 s). Silent
+ * on purpose: no toast, no confirmation — the only feedback is the tiny dot
+ * that appears next to the name once the server echoes it back.
+ */
+function togglePlayerMark(playerId: string) {
+  emitWithAck(SOCKET_EVENTS.ADMIN_TOGGLE_PLAYER_MARK, { playerId }).catch(() => {});
+}
 
 export default function AdminDashboardPage() {
   const params = useParams<{ code: string }>();
@@ -96,6 +107,8 @@ export default function AdminDashboardPage() {
         </div>
         <ControlBar admin={admin} />
       </header>
+
+      <SpectatorIndicator names={admin.state.spectators ?? []} />
 
       {admin.state.phase === "LOBBY" ? (
         <LobbyConfig code={code} admin={admin} joinUrl={joinUrl} />
@@ -434,7 +447,12 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
         </div>
         <p className="text-xs text-night-600 break-all">{joinUrl}</p>
         <h3 className="font-display text-night-100 pt-2">Joueurs</h3>
-        <PlayerList players={admin.state.players} showConnectionStatus />
+        <PlayerList
+          players={admin.state.players}
+          showConnectionStatus
+          onLongPress={togglePlayerMark}
+          markedIds={admin.markedPlayerIds}
+        />
       </section>
     </div>
   );
@@ -610,6 +628,8 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [confirmingKillId, setConfirmingKillId] = useState<string | null>(null);
   const [killError, setKillError] = useState<string | null>(null);
+  const bindLongPress = useLongPress(togglePlayerMark);
+  const markedIds = admin.markedPlayerIds ?? [];
 
   function toggleReveal(id: string) {
     setRevealedIds((prev) => {
@@ -643,6 +663,7 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
             return (
               <li
                 key={p.id}
+                {...bindLongPress(p.id)}
                 className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${
                   p.isAlive ? "border-night-600" : "border-night-800 opacity-50 line-through"
                 }`}
@@ -655,6 +676,9 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
                 >
                   {p.isChef && "👑 "}
                   {p.nickname}
+                  {markedIds.includes(p.id) && (
+                    <span className="inline-block w-1 h-1 ml-1.5 align-middle rounded-full bg-night-100/40" aria-hidden />
+                  )}
                 </button>
                 <span className="text-gold-300 text-xs shrink-0 tabular-nums">
                   {revealed ? ROLE_METADATA[roleByPlayer.get(p.id)!]?.displayName : "•••"}

@@ -7,6 +7,9 @@ import {
   type AdminCreateGamePayload,
   type AdminKillPlayerPayload,
   type AdminSetSoundEffectsPayload,
+  type AdminTogglePlayerMarkPayload,
+  type SpectatorJoinPayload,
+  type SpectatorJoinResult,
   type AdminUpdateConfigPayload,
   type BarbieRevealResultPayload,
   type BarbieRevealSubmitPayload,
@@ -39,7 +42,7 @@ import { applyBadgesForUser, applyBadgesForMvpWinners } from "../badges/applyBad
 import { mvpVotingRegistry } from "../mvp/mvpVotingRegistry.js";
 import { clearMvpVoteTimer, scheduleMvpVoteTimer } from "./mvpTimer.js";
 import { readSessionFromCookieHeader } from "../auth/cookies.js";
-import { broadcastGameState, notifyGame, notifyPlayer, pushRoleAssignments, roomForGame, roomForPlayer } from "./broadcast.js";
+import { broadcastGameState, notifyGame, notifyPlayer, pushNightStepState, pushRoleAssignments, roomForGame, roomForPlayer } from "./broadcast.js";
 import { relayWolfChatMessage, pushWolfRoomState } from "./wolfRoom.js";
 import { setWolfTargetPreview, clearWolfTargetPreviewForVoter } from "./wolfTargetPreview.js";
 import { getNote, saveNote, clearNotesForGame } from "../notes/notesRegistry.js";
@@ -270,6 +273,7 @@ export function registerSocketHandlers(io: Server): void {
           hostToken = created.hostToken;
         }
 
+        stopSpectating(io, socket);
         socket.data.isAdmin = true;
         socket.data.gameCode = engine.getCode();
         socket.join(roomForGame(engine.getCode()));
@@ -308,6 +312,7 @@ export function registerSocketHandlers(io: Server): void {
           throw new Error("Vous devez être connecté pour rejoindre une partie.");
         }
         const engine = gameRegistry.requireGame(payload.gameCode);
+        stopSpectating(io, socket);
 
         // This account might already have a live seat in this game — closed
         // tab, new device, re-scanned the QR code, doesn't matter how they
@@ -353,6 +358,7 @@ export function registerSocketHandlers(io: Server): void {
         if (!player || player.reconnectToken !== payload.reconnectToken) {
           throw new Error("Reconnexion invalide.");
         }
+        stopSpectating(io, socket);
         // Re-affirm the account link on every reconnect (new tab, page
         // refresh, or a server restart that wiped gameRegistry's in-memory
         // map) — same session-cookie source as PLAYER_JOIN. Best-effort: an
@@ -379,6 +385,45 @@ export function registerSocketHandlers(io: Server): void {
         sync(io, engine);
         return { roleId: player.roleId, wolfTeammates };
       }, ack);
+    });
+
+    // 14 déc. 2026 — spectator mode. A logged-in account that is NOT a
+    // player in this game watches it live: the socket joins the game's
+    // public room only (GAME_STATE, NIGHT_STEP_STATE, notifications, end
+    // screen) — never roomForPlayer, so no role, prompt, wolf room or
+    // Afterlife ever reaches it. socket.data.gameCode/playerId are left
+    // unset on purpose: every player/admin action handler resolves its game
+    // through those (requireGameFor), so a spectator socket can't act.
+    on(SOCKET_EVENTS.SPECTATOR_JOIN, (payload: SpectatorJoinPayload, ack: Ack) => {
+      safeAck((): SpectatorJoinResult => {
+        const session = readSessionFromCookieHeader(socket.handshake.headers.cookie);
+        if (!session) {
+          throw new Error("Vous devez être connecté pour regarder une partie.");
+        }
+        const engine = gameRegistry.requireGame(payload.gameCode);
+        const code = engine.getCode();
+        if (gameRegistry.findPlayerIdForUser(engine, session.userId)) {
+          return { alreadyPlayer: true };
+        }
+        if (engine.getPhase() === "LOBBY") {
+          throw new Error("La partie n'a pas encore commencé — rejoignez-la comme joueur.");
+        }
+        if (engine.getPhase() === "ENDED") {
+          throw new Error("Cette partie est terminée.");
+        }
+        // This tab was watching another game before: leave it properly.
+        if (socket.data.spectatorGameCode && socket.data.spectatorGameCode !== code) stopSpectating(io, socket);
+        gameRegistry.addSpectator(code, socket.id, session.userId, session.username);
+        socket.data.spectatorGameCode = code;
+        socket.join(roomForGame(code));
+        broadcastGameState(io, engine);
+        pushNightStepState(io, engine); // a spectator joining mid-night (SEQUENTIAL) sees whose step it is right away
+        return { spectating: true };
+      }, ack);
+    });
+
+    on(SOCKET_EVENTS.SPECTATOR_LEAVE, (_payload: unknown, ack: Ack) => {
+      safeAck(() => stopSpectating(io, socket), ack);
     });
 
     // Instant replay. Sent from the requester's own PLAYER socket (the end
@@ -425,6 +470,10 @@ export function registerSocketHandlers(io: Server): void {
     });
 
     socket.on("disconnect", (reason) => {
+      // 14 déc. 2026 — a spectator tab closing: drop it from the list
+      // everyone sees. Independent of the player logic below (a spectator
+      // socket never has gameCode/playerId set).
+      stopSpectating(io, socket);
       const { gameCode, playerId } = socket.data;
       // Socket.IO's own disconnect reason ("transport close", "ping
       // timeout", "client namespace disconnect", "transport error", ...) —
@@ -575,6 +624,19 @@ export function registerSocketHandlers(io: Server): void {
         const engine = requireAdminGame(socket);
         engine.adminKillPlayer(payload.playerId);
         sync(io, engine); // also handles GAME_ENDED if this was the winning blow
+      }, ack);
+    });
+
+    // 14 déc. 2026 — hidden player mark (see afterlifeDecoys.ts). Any phase:
+    // the admin may mark someone after the game has already started.
+    on(SOCKET_EVENTS.ADMIN_TOGGLE_PLAYER_MARK, (payload: AdminTogglePlayerMarkPayload, ack: Ack) => {
+      safeAck(() => {
+        const engine = requireAdminGame(socket);
+        if (!engine.getPlayers().some((p) => p.id === payload.playerId)) {
+          throw new Error("Joueur introuvable.");
+        }
+        gameRegistry.toggleMark(engine.getCode(), payload.playerId);
+        sync(io, engine);
       }, ack);
     });
 
@@ -1030,6 +1092,23 @@ export function registerSocketHandlers(io: Server): void {
       }, ack);
     });
   });
+}
+
+/**
+ * 14 déc. 2026 — takes this socket out of whatever game it was watching as
+ * a spectator (if any) and refreshes that game's spectator list. Called on
+ * SPECTATOR_LEAVE and whenever the same socket becomes a player or an admin,
+ * so one browser tab is never in two games' rooms at once.
+ */
+function stopSpectating(io: Server, socket: Socket<any, any, any, SocketData>): void {
+  const code = socket.data.spectatorGameCode;
+  if (!code) return;
+  socket.data.spectatorGameCode = undefined;
+  socket.leave(roomForGame(code));
+  if (gameRegistry.removeSpectator(code, socket.id)) {
+    const engine = gameRegistry.get(code);
+    if (engine) broadcastGameState(io, engine);
+  }
 }
 
 function requireGameFor(socket: Socket<any, any, any, SocketData>) {

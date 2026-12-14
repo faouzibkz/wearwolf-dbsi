@@ -118,6 +118,72 @@ class GameRegistry {
     this.adminSocketByCode.delete(upper);
     this.hostTokenByCode.delete(upper);
     this.lastActivityAt.delete(upper);
+    this.markedByCode.delete(upper);
+    this.spectatorsByCode.delete(upper);
+  }
+
+  /**
+   * 14 déc. 2026 — hidden per-game player marks (see
+   * SOCKET_EVENTS.ADMIN_TOGGLE_PLAYER_MARK). Per game only, never persisted:
+   * a new game (replay included) starts with nobody marked.
+   */
+  private markedByCode = new Map<string, Set<string>>();
+
+  /** Flips the mark on a player; returns whether they're marked afterwards. */
+  toggleMark(code: string, playerId: string): boolean {
+    const upper = code.toUpperCase();
+    let set = this.markedByCode.get(upper);
+    if (!set) {
+      set = new Set();
+      this.markedByCode.set(upper, set);
+    }
+    if (set.has(playerId)) {
+      set.delete(playerId);
+      return false;
+    }
+    set.add(playerId);
+    return true;
+  }
+
+  getMarkedPlayerIds(code: string): Set<string> {
+    return new Set(this.markedByCode.get(code.toUpperCase()) ?? []);
+  }
+
+  /**
+   * 14 déc. 2026 — spectator mode. One entry per spectating SOCKET (an
+   * account watching from two tabs has two), keyed by socket.id so the
+   * "disconnect" handler can drop exactly the tab that closed. Insertion
+   * order = join order, which is the order the names are shown in.
+   */
+  private spectatorsByCode = new Map<string, Map<string, { userId: string; name: string }>>();
+
+  addSpectator(code: string, socketId: string, userId: string, name: string): void {
+    const upper = code.toUpperCase();
+    let map = this.spectatorsByCode.get(upper);
+    if (!map) {
+      map = new Map();
+      this.spectatorsByCode.set(upper, map);
+    }
+    map.set(socketId, { userId, name });
+  }
+
+  /** Returns true if that socket was actually spectating this game. */
+  removeSpectator(code: string, socketId: string): boolean {
+    return this.spectatorsByCode.get(code.toUpperCase())?.delete(socketId) ?? false;
+  }
+
+  /** Distinct accounts currently spectating, in join order (two tabs of one account = one name). */
+  getSpectatorNames(code: string): string[] {
+    const map = this.spectatorsByCode.get(code.toUpperCase());
+    if (!map) return [];
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const { userId, name } of map.values()) {
+      if (seen.has(userId)) continue;
+      seen.add(userId);
+      names.push(name);
+    }
+    return names;
   }
 
   setAdminSocket(code: string, socketId: string): void {
