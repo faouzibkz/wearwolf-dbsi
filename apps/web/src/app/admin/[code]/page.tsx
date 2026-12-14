@@ -277,7 +277,7 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
           />
         </label>
         <p className="text-xs text-night-600 -mt-2">
-          Ex. avec 6 (par défaut) : le vote du Chef compte 2 tant qu&apos;il reste 7 joueurs vivants ou
+          Ex. avec 4 (par défaut) : le vote du Chef compte 2 tant qu&apos;il reste 5 joueurs vivants ou
           plus, puis repasse à 1 automatiquement. Ne s&apos;applique jamais lors d&apos;un second tour de
           vote après une égalité — ce tour-là compte toujours 1 voix par joueur.
         </p>

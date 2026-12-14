@@ -630,6 +630,24 @@ Base : la version en ligne sur le projet GCP de l'ami (`3538bde`, code applicati
 
 ---
 
+## 33. Nouvelles valeurs par défaut des minuteurs et du vote du Chef (14 déc. 2026)
+
+Fichier : `packages/shared/src/types.ts` (`DEFAULT_TIMERS`, `DEFAULT_GAME_CONFIG`). Ne change que les **nouvelles** parties ; l'admin peut toujours les modifier partie par partie.
+
+| Réglage | Avant | Maintenant |
+|---|---|---|
+| Vote du Chef (`chefVote`) | 45 s | **20 s** |
+| Discussion jour 1 (`day1Discussion`, par joueur) | 300 s | **120 s** |
+| Discussion du jour (`dayDiscussion`, par joueur) | 240 s | **120 s** |
+| Défense après égalité (`tieDefense`, par joueur) | 60 s | **120 s** |
+| Vote du village (`dayVote`, par votant) | 10 s | **20 s** |
+| Candidature au poste de Chef (`chefCandidacy`) | 45 s | **20 s** |
+| Vote du Chef compte double si plus de (`chefVoteBonusThreshold`) | 6 | **4** |
+
+Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession du Chef 30, vote MVP 120. Texte d'aide de l'écran admin mis à jour (« avec 4… tant qu'il reste 5 joueurs »). Le test `dayVoteTally` fixe désormais explicitement le seuil à 6 pour tester la règle elle-même. Tests : 197/37/165 OK.
+
+---
+
 ## Recommandation pour la suite
 
 Fait et déployé (Phases 1, 2a, 2b, 3 — en production, cahier de charge #1) :

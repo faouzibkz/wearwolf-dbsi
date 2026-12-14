@@ -131,15 +131,15 @@ export interface TimerConfig {
 
 export const DEFAULT_TIMERS: TimerConfig = {
   chefDebate: 120,
-  chefVote: 45,
-  day1Discussion: 300,
-  dayDiscussion: 240,
+  chefVote: 20,
+  day1Discussion: 120,
+  dayDiscussion: 120,
   night: 90,
   // Per tied player (a defense speech isn't as long as a full debate turn),
   // now that TIE_DEFENSE has its own randomly-ordered speaker queue.
-  tieDefense: 60,
-  dayVote: 10, // per voter, not the whole phase — see the TimerConfig.dayVote comment
-  chefCandidacy: 45,
+  tieDefense: 120,
+  dayVote: 20, // per voter, not the whole phase — see the TimerConfig.dayVote comment
+  chefCandidacy: 20,
   chefReveal: 5,
   morningReveal: 7,
   dayVoteResult: 6,
@@ -250,7 +250,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   },
   timers: DEFAULT_TIMERS,
   loupBlancRule: { mode: "EVERY_SECOND_NIGHT" },
-  chefVoteBonusThreshold: 6,
+  chefVoteBonusThreshold: 4,
   secondDebateSlots: 2,
   autoProgress: true,
   soundEffectsEnabled: true,

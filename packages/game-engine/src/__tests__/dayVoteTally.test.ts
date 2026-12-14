@@ -3,7 +3,9 @@ import { GameEngine } from "../engine/GameEngine";
 import { castDayVotesInOrder, seededRng } from "./helpers";
 
 function bootToDayVote(names: string[], seed: number) {
-  const engine = GameEngine.createGame({ roleCounts: { LOUP_GAROU: 1 } }, seededRng(seed));
+  // Threshold pinned to 6: these tests exercise the double-vote rule itself,
+  // independent of whatever the shipped default is.
+  const engine = GameEngine.createGame({ roleCounts: { LOUP_GAROU: 1 }, chefVoteBonusThreshold: 6 }, seededRng(seed));
   const ids: Record<string, string> = {};
   for (const n of names) ids[n] = engine.addPlayer(n).id;
   engine.startGame();
@@ -107,7 +109,7 @@ describe("day vote is a live, open ballot", () => {
 
 describe("Chef's vote weight in the live tally", () => {
   it("counts the Chef's vote as 2 while the bonus is active (alive count > threshold)", () => {
-    // 7 players, default chefVoteBonusThreshold is 6 -> bonus active (7 > 6).
+    // 7 players, chefVoteBonusThreshold pinned to 6 -> bonus active (7 > 6).
     const names = ["Chef", "B", "C", "D", "E", "F", "G"];
     const { engine, ids } = bootToDayVote(names, 3);
 
