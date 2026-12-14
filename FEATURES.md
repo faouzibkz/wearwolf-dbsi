@@ -626,6 +626,8 @@ Base : la version en ligne sur le projet GCP de l'ami (`3538bde`, code applicati
 - **Non testé** : vrai téléphone (iOS/Android) — émulation mobile seulement ; appui long simulé par évènements pointeur.
 - Corrigé au passage : un spectateur voyait « Vous êtes éliminé(e) » pendant l'élection du Chef.
 
+**Commit** : `adf3cb0` — **Tag** : `feature-afterlife-decoys-spectator`. **Rollback** : `git revert adf3cb0` (ou repartir du tag `pre-afterlife-decoys-spectator`), puis redéployer avec `.\deploy-cloudrun.ps1 -ProjectId project-32104ed3-70e3-41b9-ab8`.
+
 ---
 
 ## Recommandation pour la suite
