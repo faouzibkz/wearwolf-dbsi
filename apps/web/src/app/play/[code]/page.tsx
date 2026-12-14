@@ -22,6 +22,8 @@ import {
   type RoleId,
   type WolfRoomStatePayload,
   type WolfChatMessagePayload,
+  type LoversChatMessagePayload,
+  type LoversRoomStatePayload,
   type SpectatorJoinResult,
 } from "@loupgarou/shared";
 import { emitWithAck, getSocket } from "@/lib/socket";
@@ -50,6 +52,7 @@ import { BarbiePowerPanel } from "@/components/BarbiePowerPanel";
 import { BarbieRevealOverlay } from "@/components/BarbieRevealOverlay";
 import { LiveVoteList } from "@/components/LiveVoteList";
 import { WolfChat } from "@/components/WolfChat";
+import { LoversChat } from "@/components/LoversChat";
 import { AfterlifeChat } from "@/components/AfterlifeChat";
 import { EndGamePanel } from "@/components/EndGamePanel";
 import { SpectatorIndicator } from "@/components/SpectatorIndicator";
@@ -69,6 +72,7 @@ import { SpectatorIndicator } from "@/components/SpectatorIndicator";
  * per-role lookup for that case.
  */
 const NIGHT_WAKE_TEXT: Partial<Record<RoleId, string>> = {
+  CUPIDON: "💘 Cupidon se réveille…",
   MOWGLI: "🌿 Mowgli se réveille…",
   SALVATEUR: "🛡️ Le Salvateur se réveille…",
   ALIEN: "👽 L'Alien se réveille…",
@@ -123,6 +127,9 @@ export default function PlayPage() {
   const [chefSuccessionTargets, setChefSuccessionTargets] = useState<string[] | null>(null);
   const [wolfRoom, setWolfRoom] = useState<WolfRoomStatePayload | null>(null);
   const [wolfMessages, setWolfMessages] = useState<WolfChatMessagePayload[]>([]);
+  // 14 déc. 2026 — Cupidon's couple chat. The server pushes the full history
+  // with every LOVERS_ROOM_STATE (night only), so this never needs merging.
+  const [loversRoom, setLoversRoom] = useState<LoversRoomStatePayload | null>(null);
   // Cahier de charge #2 §17.3 — null for every still-alive player (the
   // server never pushes AFTERLIFE_ROOM_STATE to them, see
   // GameEngine.getAfterlifeMemberIds), and unlike wolfRoom this persists
@@ -153,7 +160,10 @@ export default function PlayPage() {
   const [socketConnected, setSocketConnected] = useState(true);
   const [showRoleDetail, setShowRoleDetail] = useState(false);
   const [confirmingChefSkip, setConfirmingChefSkip] = useState(false);
-  const announcedDeathsRef = useRef<string>("");
+  // Ids already announced from the CURRENT lastDeaths list. That list grows
+  // within one phase (two admin removals, a vote then a Chasseur shot…), so
+  // only the newcomers get a notification — never the whole list again.
+  const announcedDeathsRef = useRef<Set<string>>(new Set());
   const soundEnabledRef = useRef<boolean>(true);
   const prevPhaseRef = useRef<GameStatePublic["phase"] | null>(null);
   const prevRoleRef = useRef<RoleId | null>(null);
@@ -229,17 +239,19 @@ export default function PlayPage() {
         prevPhaseRef.current = s.phase;
       }
 
-      const signature = s.lastDeaths.map((d) => d.playerId).sort().join(",");
-      if (signature && signature !== announcedDeathsRef.current) {
-        announcedDeathsRef.current = signature;
+      const newDeaths = s.lastDeaths.filter((d) => !announcedDeathsRef.current.has(d.playerId));
+      if (newDeaths.length > 0) {
+        for (const d of newDeaths) announcedDeathsRef.current.add(d.playerId);
         playDeathBell(soundEnabledRef.current);
-        const deathNotifications: NotificationPayload[] = s.lastDeaths.map((d) => ({
+        const deathNotifications: NotificationPayload[] = newDeaths.map((d) => ({
           type: "INFO",
-          message: `☠️ ${d.nickname} est mort(e) — il/elle était ${ROLE_METADATA[d.roleId].displayName}.`,
+          message: d.diedOfGrief
+            ? `💔 ${d.nickname} meurt de chagrin — il/elle était ${ROLE_METADATA[d.roleId].displayName}.`
+            : `☠️ ${d.nickname} est mort(e) — il/elle était ${ROLE_METADATA[d.roleId].displayName}.`,
         }));
         setNotifications((prev) => [...prev.slice(-4), ...deathNotifications]);
-      } else if (!signature) {
-        announcedDeathsRef.current = "";
+      } else if (s.lastDeaths.length === 0) {
+        announcedDeathsRef.current = new Set();
       }
 
       // Day vote is a strict one-voter-at-a-time turn queue (DayVoteQueue.ts)
@@ -302,6 +314,10 @@ export default function PlayPage() {
     socket.on(SOCKET_EVENTS.WOLF_CHAT_MESSAGE, (payload: WolfChatMessagePayload) =>
       setWolfMessages((prev) => [...prev, payload]),
     );
+    socket.on(SOCKET_EVENTS.LOVERS_ROOM_STATE, (payload: LoversRoomStatePayload) => setLoversRoom(payload));
+    socket.on(SOCKET_EVENTS.LOVERS_CHAT_MESSAGE, (payload: LoversChatMessagePayload) =>
+      setLoversRoom((prev) => (prev ? { ...prev, messages: [...prev.messages, payload] } : prev)),
+    );
     socket.on(SOCKET_EVENTS.AFTERLIFE_ROOM_STATE, (payload: AfterlifeRoomStatePayload) =>
       setAfterlifeRoom(payload),
     );
@@ -360,6 +376,8 @@ export default function PlayPage() {
       socket.off(SOCKET_EVENTS.CHEF_SUCCESSION_PROMPT);
       socket.off(SOCKET_EVENTS.WOLF_ROOM_STATE);
       socket.off(SOCKET_EVENTS.WOLF_CHAT_MESSAGE);
+      socket.off(SOCKET_EVENTS.LOVERS_ROOM_STATE);
+      socket.off(SOCKET_EVENTS.LOVERS_CHAT_MESSAGE);
       socket.off(SOCKET_EVENTS.AFTERLIFE_ROOM_STATE);
       socket.off(SOCKET_EVENTS.AFTERLIFE_CHAT_MESSAGE);
       socket.off(SOCKET_EVENTS.NOTIFICATION);
@@ -425,6 +443,24 @@ export default function PlayPage() {
                 <span>{ROLE_EMOJI[role]}</span>
                 <span>{ROLE_METADATA[role].displayName}</span>
               </button>
+            )}
+            {/* 14 déc. 2026 — Cupidon's couple: private to this screen only
+                (PRIVATE_ROLE_STATE is per-player), never the partner's role. */}
+            {!isSpectator && privateRoleState.lover && (
+              <span
+                className="rounded-full border border-pink-400/40 bg-night-800/80 px-2 py-0.5 text-xs font-normal text-pink-300"
+                title="Votre amoureux·se — si l'un meurt, l'autre meurt de chagrin"
+              >
+                💘 {privateRoleState.lover.partnerNickname}
+              </span>
+            )}
+            {!isSpectator && !privateRoleState.lover && privateRoleState.cupidonCouple && (
+              <span
+                className="rounded-full border border-pink-400/40 bg-night-800/80 px-2 py-0.5 text-xs font-normal text-pink-300"
+                title="Le couple que vous avez formé"
+              >
+                💘 {privateRoleState.cupidonCouple.map((c) => c.nickname).join(" & ")}
+              </span>
             )}
           </h1>
         </div>
@@ -596,6 +632,7 @@ export default function PlayPage() {
           chefSuccessionTargets={chefSuccessionTargets}
           wolfRoom={wolfRoom}
           wolfMessages={wolfMessages}
+          loversRoom={loversRoom}
           onClearPrompt={() => setPrompt(null)}
           onClearLoupVertGuess={() => setLoupVertGuessPrompt(null)}
           onClearLoupVertStolen={() => setLoupVertStolenPrompt(null)}
@@ -622,6 +659,7 @@ function PhaseView({
   chefSuccessionTargets,
   wolfRoom,
   wolfMessages,
+  loversRoom,
   onClearPrompt,
   onClearLoupVertGuess,
   onClearLoupVertStolen,
@@ -642,6 +680,7 @@ function PhaseView({
   chefSuccessionTargets: string[] | null;
   wolfRoom: WolfRoomStatePayload | null;
   wolfMessages: WolfChatMessagePayload[];
+  loversRoom: LoversRoomStatePayload | null;
   onClearPrompt: () => void;
   onClearLoupVertGuess: () => void;
   onClearLoupVertStolen: () => void;
@@ -1024,9 +1063,14 @@ function PhaseView({
                     emitWithAck(SOCKET_EVENTS.WOLF_TARGET_PREVIEW, { targetId }).catch(() => {}),
                   );
                 }}
-                onSubmit={async (actionType, targetId, guessedRoleId) => {
+                onSubmit={async (actionType, targetId, guessedRoleId, secondTargetId) => {
                   const { emitWithAck } = await import("@/lib/socket");
-                  await emitWithAck(SOCKET_EVENTS.NIGHT_ACTION_SUBMIT, { actionType, targetId, guessedRoleId });
+                  await emitWithAck(SOCKET_EVENTS.NIGHT_ACTION_SUBMIT, {
+                    actionType,
+                    targetId,
+                    guessedRoleId,
+                    secondTargetId,
+                  });
                   onClearPrompt();
                 }}
                 isConnected={isConnected}
@@ -1065,6 +1109,10 @@ function PhaseView({
             </section>
           )}
           {wolfRoom && <WolfChat room={wolfRoom} messages={wolfMessages} />}
+          {/* 14 déc. 2026 — only ever pushed to the two lovers, only at night, only while both are alive. */}
+          {loversRoom && me?.isAlive && loversRoom.members.some((m) => m.id === me.id) && (
+            <LoversChat room={loversRoom} myId={me.id} />
+          )}
         </section>
       );
 

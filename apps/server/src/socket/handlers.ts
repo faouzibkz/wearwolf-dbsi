@@ -32,6 +32,7 @@ import {
   type NotesStatePayload,
   type ReplayStartedPayload,
   type WolfChatSendPayload,
+  type LoversChatSendPayload,
   type WolfTargetPreviewPayload,
 } from "@loupgarou/shared";
 import { gameRegistry } from "../gameRegistry.js";
@@ -44,13 +45,14 @@ import { clearMvpVoteTimer, scheduleMvpVoteTimer } from "./mvpTimer.js";
 import { readSessionFromCookieHeader } from "../auth/cookies.js";
 import { broadcastGameState, notifyGame, notifyPlayer, pushNightStepState, pushRoleAssignments, roomForGame, roomForPlayer } from "./broadcast.js";
 import { relayWolfChatMessage, pushWolfRoomState } from "./wolfRoom.js";
+import { relayLoversChatMessage } from "./loversRoom.js";
 import { setWolfTargetPreview, clearWolfTargetPreviewForVoter } from "./wolfTargetPreview.js";
 import { getNote, saveNote, clearNotesForGame } from "../notes/notesRegistry.js";
 import { relayAfterlifeChatMessage } from "./afterlife.js";
 import { createReplayGame } from "./replay.js";
 import { forceNextPhase } from "./forceNextPhase.js";
 import { safeAck, type Ack, type SocketData } from "./types.js";
-import { schedulePhaseTimer, clearPhaseTimer } from "./timers.js";
+import { schedulePhaseTimer, clearPhaseTimer, setAfterTimerMutation } from "./timers.js";
 import { pushAllPrompts } from "./sync.js";
 import { logAction } from "../logging/actionLog.js";
 import { wrapForIdempotency } from "./idempotency.js";
@@ -144,6 +146,9 @@ export function sync(io: Server, engine: import("@loupgarou/game-engine").GameEn
       .then(() => gameRegistry.clearPlayerUserIds(playerIds));
   }
 }
+
+// Timer-driven changes get the same follow-up as any action (see timers.ts).
+setAfterTimerMutation(sync);
 
 /** Null if MVP voting was never opened for this game (shouldn't happen once GAME_ENDED has fired, but never worth throwing over). */
 function buildMvpStatePayload(gameCode: string): MvpStatePayload | null {
@@ -853,7 +858,13 @@ export function registerSocketHandlers(io: Server): void {
       safeAck(() => {
         const engine = requireGameFor(socket);
         const playerId = payload.playerId ?? socket.data.playerId!;
-        engine.submitNightAction(playerId, payload.actionType, payload.targetId, payload.guessedRoleId);
+        engine.submitNightAction(
+          playerId,
+          payload.actionType,
+          payload.targetId,
+          payload.guessedRoleId,
+          payload.secondTargetId,
+        );
         // The vote just landed in getWolfKillVotes() (CONFIRMED) — drop the
         // now-redundant pre-confirm preview entry so teammates see this
         // voter transition cleanly from "considering…" to locked-in,
@@ -996,6 +1007,14 @@ export function registerSocketHandlers(io: Server): void {
         const engine = requireGameFor(socket);
         const playerId = payload.playerId ?? socket.data.playerId!;
         relayWolfChatMessage(io, engine, playerId, payload.message);
+      }, ack);
+    });
+
+    // 14 déc. 2026 — Cupidon's couple chat (night only, see loversRoom.ts).
+    on(SOCKET_EVENTS.LOVERS_CHAT_SEND, (payload: LoversChatSendPayload, ack: Ack) => {
+      safeAck(() => {
+        const engine = requireGameFor(socket);
+        relayLoversChatMessage(io, engine, socket.data.playerId!, String(payload?.message ?? ""));
       }, ack);
     });
 

@@ -79,6 +79,8 @@ export interface NightActionSubmitted {
   targetId?: string;
   /** Only used by the Alien's "ALIEN_GUESS" action — which role he's claiming targetId holds. */
   guessedRoleId?: RoleId;
+  /** Only used by Cupidon's "LINK_LOVERS" action — the second lover (targetId is the first). */
+  secondTargetId?: string;
 }
 
 /** Transient scratch space, rebuilt fresh every night. */
@@ -234,6 +236,19 @@ export interface GameInternalState {
    */
   pendingChefSuccessionDeadChefId: string | null;
   rolesRevealedToPlayers: boolean;
+  /**
+   * 14 déc. 2026 — Cupidon's couple (see roles/cupidon.ts + engine/Lovers.ts).
+   * Null until Cupidon links two players on night 1 (or the night-1
+   * resolution links a random pair because he didn't choose in time).
+   * Never changes afterwards: the link is a fact about two players, not a
+   * power, so it survives role changes (Mowgli, Loup vert steal...).
+   */
+  lovers: { cupidonId: string; loverIds: [string, string] } | null;
+  /**
+   * One-shot latch: true from the instant the couple is formed until the
+   * server has told both lovers privately (see consumeLoversLinkedNotice()).
+   */
+  pendingLoversLinkedNotice: boolean;
   /** One-shot latch for GameEngine.consumeGameEndedNotification() — see that method's doc comment. */
   gameEndedNotified: boolean;
   createdAt: number;
@@ -257,4 +272,6 @@ export interface EngineContext {
   queueDeath(playerId: string, cause: string): void;
   /** Appends one structured event to GameInternalState.eventLog — see events.ts. */
   recordEvent(event: GameEvent): void;
+  /** The engine's own RNG (seedable in tests) — for role logic that needs a random pick. */
+  random(): number;
 }

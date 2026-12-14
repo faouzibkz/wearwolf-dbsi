@@ -23,13 +23,18 @@ interface EndGamePanelProps {
 
 export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode, hostToken, readOnly = false }: EndGamePanelProps) {
   const s = stats as EndGameStats;
+  const loverIds = s.loverIds ?? [];
+  const headline =
+    s.winner === "VILLAGE"
+      ? { emoji: "🏆🧑‍🌾", text: "Le village l'emporte !" }
+      : s.winner === "AMOUREUX"
+        ? { emoji: "🏆💘", text: "Les amoureux l'emportent !" }
+        : { emoji: "🏆🐺", text: "Les loups-garous l'emportent !" };
   return (
     <section className="space-y-6 animate-fade-in">
       <div className="text-center">
-        <p className="text-5xl mb-2">{s.winner === "VILLAGE" ? "🏆🧑‍🌾" : "🏆🐺"}</p>
-        <h2 className="font-display text-2xl text-gold-300">
-          {s.winner === "VILLAGE" ? "Le village l'emporte !" : "Les loups-garous l'emportent !"}
-        </h2>
+        <p className="text-5xl mb-2">{headline.emoji}</p>
+        <h2 className="font-display text-2xl text-gold-300">{headline.text}</h2>
         <p className="text-sm text-night-100/60 mt-1">
           {s.totalNights} nuit(s) · {s.totalDays} jour(s)
         </p>
@@ -40,6 +45,7 @@ export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode,
             <RoleCard roleId={r.roleId} compact />
             <p className="text-center text-sm mt-1 text-night-100/80">
               {r.nickname} {!r.isAlive && "†"}
+              {loverIds.includes(r.playerId) && " 💘"}
               {mvpResult?.winners.some((w) => w.playerId === r.playerId) && " 🏅"}
             </p>
           </div>

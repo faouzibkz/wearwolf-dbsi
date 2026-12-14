@@ -11,6 +11,7 @@ import {
   pushPrivateRoleState,
 } from "./broadcast.js";
 import { pushWolfRoomState } from "./wolfRoom.js";
+import { pushLoversRoomState } from "./loversRoom.js";
 import { pushAfterlifeRoomState } from "./afterlife.js";
 
 /**
@@ -34,6 +35,7 @@ export function pushAllPrompts(io: Server, engine: GameEngine): void {
   if (engine.getPhase() === "NIGHT") {
     pushNightPrompts(io, engine); // includes the Alien's ALIEN_GUESS prompt — standard channel, one action/night
     pushWolfRoomState(io, engine);
+    pushLoversRoomState(io, engine); // 14 déc. 2026 — Cupidon's couple, night only
     pushLoupVertGuessPrompts(io, engine);
     pushLoupVertStolenPowerPrompts(io, engine);
     pushNightStepState(io, engine); // SEQUENTIAL mode only — no-op (see its own doc comment) otherwise

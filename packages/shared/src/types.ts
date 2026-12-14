@@ -24,6 +24,7 @@ export const ROLE_IDS = [
   "BARBIE",
   "ALIEN",
   "PRETRE",
+  "CUPIDON",
 ] as const;
 
 export type RoleId = (typeof ROLE_IDS)[number];
@@ -41,7 +42,13 @@ export const CHEF_TITLE = "CHEF_DU_VILLAGE" as const;
  * presence never changes who wins between the other two teams). It only
  * shows up here for descriptive purposes (role card badge, etc).
  */
-export type Team = "VILLAGE" | "LOUPS" | "SOLO";
+export type Team = "VILLAGE" | "LOUPS" | "SOLO" | "AMOUREUX";
+/*
+ * 14 déc. 2026 — "AMOUREUX" is never a role's team (no ROLE_METADATA entry
+ * uses it): it only ever appears as a game `winner`, and as a player's
+ * end-of-game team, for a MIXED couple linked by Cupidon (two lovers whose
+ * own teams differ) — see packages/game-engine/src/engine/Lovers.ts.
+ */
 
 /**
  * Every phase the game state machine can be in.
@@ -175,6 +182,7 @@ export const DEFAULT_NIGHT_STEP_DURATION_SECONDS = 20;
  * `DEFAULT_NIGHT_STEP_DURATION_SECONDS`.
  */
 export const DEFAULT_NIGHT_STEP_DURATIONS: Partial<Record<RoleId, number>> = {
+  CUPIDON: 25,
   MOWGLI: 15,
   SALVATEUR: 15,
   PRETRE: 20,
@@ -397,6 +405,18 @@ export const ROLE_METADATA: Record<RoleId, RoleDefinitionMeta> = {
     hasNightAction: true,
     hasDeathTrigger: false,
   },
+  CUPIDON: {
+    id: "CUPIDON",
+    displayName: "Cupidon",
+    team: "VILLAGE",
+    shortDescription:
+      "La première nuit, unit deux joueurs par l'amour — il peut se choisir lui-même. Les amoureux " +
+      "se connaissent et peuvent se parler en secret chaque nuit ; si l'un meurt, l'autre meurt de " +
+      "chagrin. Un couple loup + villageois forme son propre camp et gagne s'il reste seul en vie. " +
+      "S'il ne choisit pas à temps, le couple est tiré au hasard.",
+    hasNightAction: true,
+    hasDeathTrigger: false,
+  },
 };
 
 export interface PlayerPublic {
@@ -424,6 +444,8 @@ export interface RevealedDeath {
   playerId: string;
   nickname: string;
   roleId: RoleId;
+  /** 14 déc. 2026 — true when this player died of grief because their lover (Cupidon's couple) died. */
+  diedOfGrief?: boolean;
 }
 
 /** Only ever sent to the admin, or to a player about themself. */
@@ -576,6 +598,8 @@ export interface EndGameStats {
   totalNights: number;
   totalDays: number;
   chefHistory: string[];
+  /** 14 déc. 2026 — Cupidon's two lovers (empty if there was no couple), shown with 💘 on the end screen. */
+  loverIds?: string[];
 }
 
 /**

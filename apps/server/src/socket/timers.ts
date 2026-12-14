@@ -7,6 +7,27 @@ import { pushAllPrompts } from "./sync.js";
 const timers = new Map<string, NodeJS.Timeout>();
 
 /**
+ * What runs right after a timer has changed the game (auto-advance, forced
+ * night step, blocker auto-resolve). handlers.ts registers its full sync()
+ * here at load time, so a timer-driven change gets EXACTLY the same
+ * follow-up as a player's or admin's action — including the one-shot
+ * GAME_ENDED emission (end screen, MVP vote, history/rating/XP). Before
+ * 14 déc. 2026 the timers only re-scheduled and re-broadcast, so a game
+ * that ENDED on a timeout (night timer, last voter skipped, dead Chef /
+ * Chasseur running out of time) never sent GAME_ENDED until someone
+ * happened to act again. Injected rather than imported because handlers.ts
+ * already imports this module (a direct import would be circular). The
+ * default is only used by tests that drive timers.ts without handlers.ts.
+ */
+let afterTimerMutation: (io: Server, engine: GameEngine) => void = (io, engine) => {
+  schedulePhaseTimer(io, engine);
+  pushAllPrompts(io, engine);
+};
+export function setAfterTimerMutation(fn: (io: Server, engine: GameEngine) => void): void {
+  afterTimerMutation = fn;
+}
+
+/**
  * Tracks, per game code, a fingerprint of "whatever this deadline is
  * currently for" (phase + whichever sub-state actually matters for
  * timing — current speaker, vote round, night/day number, or the set of
@@ -127,8 +148,7 @@ function schedulePendingBlockerTimer(io: Server, engine: GameEngine): void {
       // matters: pushAllPrompts must never broadcast before
       // schedulePhaseTimer has had a chance to set a fresh phaseEndsAt for
       // whatever comes next.
-      schedulePhaseTimer(io, engine);
-      pushAllPrompts(io, engine);
+      afterTimerMutation(io, engine);
     } catch (err) {
       console.error("[timer] pending-blocker auto-resolve failed", err);
       // Do NOT let a failed auto-resolve permanently kill this game's timer
@@ -255,8 +275,7 @@ export function schedulePhaseTimer(io: Server, engine: GameEngine): void {
       // was a real, longstanding bug hitting every auto-advance — day
       // discussion, day vote, chef debate, night actions, all of them —
       // not something specific to any one phase.
-      schedulePhaseTimer(io, engine);
-      pushAllPrompts(io, engine);
+      afterTimerMutation(io, engine);
     } catch (err) {
       // CRITICAL: this catch existed before but only ever logged and gave
       // up — it did NOT reschedule anything. Every auto-advance (including

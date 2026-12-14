@@ -1,5 +1,6 @@
 import type { EngineContext } from "../internalTypes";
 import { ROLE_REGISTRY } from "../roles/registry";
+import { getPartnerId } from "./Lovers";
 
 const CAUSE_LABELS: Record<string, string> = {
   LOUP_GAROU_ATTACK: "attaqué par les loups-garous",
@@ -14,6 +15,7 @@ const CAUSE_LABELS: Record<string, string> = {
   PRETRE_SHOT_WOLF: "abattu par le Prêtre",
   PRETRE_MISFIRE: "mort — le Prêtre s'est trompé de cible",
   ADMIN_KILL: "retiré de la partie par l'administrateur",
+  LOVER_GRIEF: "mort de chagrin (son amoureux/amoureuse est mort)",
 };
 
 export interface DeathRequest {
@@ -98,6 +100,17 @@ export function processDeaths(ctx: EngineContext, deaths: DeathRequest[]): strin
           fatherId: player.id,
         });
       }
+    }
+
+    // 14 déc. 2026 — Cupidon's couple: a lover never outlives the other.
+    // Queued (not processed inline) so the grief death goes through this
+    // exact same loop — Chasseur shot, Chef succession and Mowgli checks
+    // all apply to it too. If the partner was already in this same batch
+    // (both killed the same night), the !isAlive guard at the top of the
+    // loop skips this duplicate and their original cause is kept.
+    const partnerId = getPartnerId(ctx.state, player.id);
+    if (partnerId && ctx.state.players.get(partnerId)?.isAlive) {
+      queue.push({ playerId: partnerId, cause: "LOVER_GRIEF" });
     }
   }
 

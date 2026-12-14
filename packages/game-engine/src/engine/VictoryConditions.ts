@@ -1,5 +1,6 @@
 import type { Team } from "@loupgarou/shared";
 import type { EngineContext, InternalPlayer } from "../internalTypes";
+import { getLoverIds, isMixedCoupleAlive } from "./Lovers";
 
 /**
  * A victory condition inspects the current state and returns a winning
@@ -42,6 +43,15 @@ const wolvesReachParity: VictoryCondition = (ctx) => {
 export const VICTORY_CONDITIONS: VictoryCondition[] = [villageEliminatesAllWolves, wolvesReachParity];
 
 export function checkVictory(ctx: EngineContext): Team | null {
+  // 14 déc. 2026 — a MIXED couple (Cupidon's lovers from different teams,
+  // see engine/Lovers.ts) plays for itself: while it's alive, neither the
+  // village nor the wolves can win; it wins once the two lovers are the
+  // last players alive. A same-team couple changes nothing here.
+  if (isMixedCoupleAlive(ctx)) {
+    const loverIds = getLoverIds(ctx.state)!;
+    const alive = ctx.getAlivePlayers();
+    return alive.every((p) => loverIds.includes(p.id)) ? "AMOUREUX" : null;
+  }
   for (const condition of VICTORY_CONDITIONS) {
     const winner = condition(ctx);
     if (winner) return winner;

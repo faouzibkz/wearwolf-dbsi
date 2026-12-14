@@ -56,7 +56,7 @@ function clampScore(score: number): number {
 export function genericPerformanceScore(ctx: PerformanceContext): number {
   const survivalRatio =
     ctx.totalNights > 0 ? Math.min(1, ctx.nightsSurvived / ctx.totalNights) : ctx.summary.isAlive ? 1 : 0;
-  const isSolo = ctx.summary.team === "SOLO";
+  const isSolo = ctx.summary.team === "SOLO" || ctx.summary.team === "AMOUREUX";
   const survivalWeight = isSolo ? 0.85 : 0.6;
   const outcomeWeight = 1 - survivalWeight;
   const outcomeComponent = ctx.won ? 1 : 0;

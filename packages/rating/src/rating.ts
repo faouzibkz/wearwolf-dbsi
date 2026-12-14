@@ -70,6 +70,9 @@ export function specializedScopeForTeam(team: Team): SpecializedRatingScope {
     case "LOUPS":
       return "WOLF";
     case "SOLO":
+    // 14 déc. 2026 — a mixed couple (Cupidon) plays against everyone else,
+    // like a solo role: rated in the same scope.
+    case "AMOUREUX":
       return "SOLO";
   }
 }

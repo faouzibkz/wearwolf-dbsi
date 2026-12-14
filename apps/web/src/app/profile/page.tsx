@@ -47,6 +47,8 @@ const ROLE_LABELS: Record<string, string> = {
   MOWGLI: "Mowgli",
   BARBIE: "Barbie",
   ALIEN: "Alien",
+  PRETRE: "Prêtre",
+  CUPIDON: "Cupidon",
 };
 
 function formatDate(iso: string): string {

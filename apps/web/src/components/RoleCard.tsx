@@ -17,6 +17,7 @@ export const ROLE_EMOJI: Record<RoleId, string> = {
   BARBIE: "💃",
   ALIEN: "👽",
   PRETRE: "✝️",
+  CUPIDON: "💘",
 };
 
 export function RoleCard({

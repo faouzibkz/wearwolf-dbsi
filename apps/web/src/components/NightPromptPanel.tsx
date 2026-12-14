@@ -18,6 +18,9 @@ const ACTION_LABELS: Record<string, string> = {
   SORCIERE_ACT: "Les loups ont choisi une victime. Que faites-vous ?",
   MARK: "Désignez un joueur qui recevra +2 votes demain.",
   CHOOSE_FATHER: "Choisissez en secret le joueur qui sera votre « père ».",
+  LINK_LOVERS:
+    "Choisissez les deux amoureux — vous pouvez vous choisir vous-même. Si l'un meurt, l'autre meurt de chagrin. " +
+    "Sans choix avant la fin du temps, le couple sera tiré au hasard.",
   ALIEN_GUESS: "Devinez le rôle exact d'un joueur (facultatif).",
   ALIEN_GUESS_MANDATORY: "Vous avez précipité la nuit : vous devez deviner le rôle d'un joueur cette nuit.",
   PRETRE_SHOOT:
@@ -35,7 +38,7 @@ export function NightPromptPanel({
 }: {
   prompt: NightPromptPayload;
   players: PlayerPublic[];
-  onSubmit: (actionType: string, targetId?: string, guessedRoleId?: RoleId) => void;
+  onSubmit: (actionType: string, targetId?: string, guessedRoleId?: RoleId, secondTargetId?: string) => void;
   /**
    * KILL_VOTE only — live view of the whole pack's picks (see
    * WolfRoomStatePayload.currentVotes/previewVotes). Ignored for every
@@ -60,6 +63,8 @@ export function NightPromptPanel({
   isConnected?: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  // LINK_LOVERS only (Cupidon): the two lovers, in tap order.
+  const [pair, setPair] = useState<string[]>([]);
   const [sentChoice, setSentChoice] = useState<{ label: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -95,11 +100,12 @@ export function NightPromptPanel({
     targetId: string | undefined,
     guessedRoleId: RoleId | undefined,
     label: string,
+    secondTargetId?: string,
   ) {
     setSubmitError(null);
     setSubmitting(true);
     try {
-      await onSubmit(actionType, targetId, guessedRoleId);
+      await onSubmit(actionType, targetId, guessedRoleId, secondTargetId);
       setSentChoice({ label });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Échec de l'envoi. Réessayez.");
@@ -187,6 +193,75 @@ export function NightPromptPanel({
             Ne rien tenter cette nuit
           </button>
         )}
+        <CountdownTimer endsAt={prompt.deadlineAt} />
+      </div>
+    );
+  }
+
+  if (prompt.actionType === "LINK_LOVERS") {
+    const myId = (prompt.context as { cupidonId?: string } | undefined)?.cupidonId;
+    const nameOf = (id: string) => (id === myId ? "vous" : eligible.find((p) => p.id === id)?.nickname ?? "?");
+    function toggle(id: string) {
+      setPair((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 2 ? prev : [...prev, id]));
+    }
+    const ready = pair.length === 2;
+    return (
+      <div className="space-y-4 animate-fade-in">
+        <p className="text-sm text-night-100/80">{ACTION_LABELS.LINK_LOVERS}</p>
+        <p className="text-xs text-night-100/60">
+          {pair.length === 0
+            ? "Touchez deux joueurs."
+            : pair.length === 1
+              ? `1er amoureux : ${nameOf(pair[0]!)} — touchez le second.`
+              : `Couple : ${nameOf(pair[0]!)} 💘 ${nameOf(pair[1]!)}`}
+        </p>
+        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {eligible.map((p) => {
+            const picked = pair.includes(p.id);
+            const full = pair.length >= 2 && !picked;
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  aria-pressed={picked}
+                  disabled={full || submitting}
+                  onClick={() => toggle(p.id)}
+                  className={`w-full min-h-[44px] rounded-lg border px-3 py-2 text-sm text-left transition ${
+                    picked
+                      ? "border-pink-400 bg-pink-500/15 text-pink-200"
+                      : "border-night-600 bg-night-800/60 text-night-100/90 hover:border-night-100/40"
+                  } disabled:opacity-40`}
+                >
+                  {picked ? "💘 " : ""}
+                  {p.nickname}
+                  {p.id === myId ? " (vous)" : ""}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {pair.length > 0 && (
+          <button className="text-xs text-night-100/50 hover:text-night-100/80" onClick={() => setPair([])}>
+            ✕ Recommencer la sélection
+          </button>
+        )}
+        {connectionBanner}
+        {submitError && (
+          <p className="text-sm text-blood-300 bg-blood-500/10 border border-blood-500/30 rounded-lg px-3 py-2">
+            {submitError}
+          </p>
+        )}
+        <button
+          className="btn-primary w-full disabled:opacity-40"
+          disabled={!ready || submitting || !isConnected}
+          onClick={() => {
+            if (!ready) return;
+            const label = `${nameOf(pair[0]!)} 💘 ${nameOf(pair[1]!)}`;
+            submitAndConfirm("LINK_LOVERS", pair[0], undefined, label, pair[1]);
+          }}
+        >
+          {ready ? `💘 Unir ${nameOf(pair[0]!)} et ${nameOf(pair[1]!)}` : "💘 Choisissez deux joueurs"}
+        </button>
         <CountdownTimer endsAt={prompt.deadlineAt} />
       </div>
     );

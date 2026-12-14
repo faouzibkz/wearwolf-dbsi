@@ -211,7 +211,9 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
   const [busy, setBusy] = useState(false);
 
   function setRoleCount(roleId: RoleId, count: number) {
-    setConfig((c) => ({ ...c, roleCounts: { ...c.roleCounts, [roleId]: Math.max(0, count) } }));
+    // Cupidon: one couple per game, so never more than one (the engine also refuses it at start).
+    const capped = roleId === "CUPIDON" ? Math.min(1, Math.max(0, count)) : Math.max(0, count);
+    setConfig((c) => ({ ...c, roleCounts: { ...c.roleCounts, [roleId]: capped } }));
   }
 
   async function saveConfig() {
@@ -249,6 +251,8 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
               <input
                 type="number"
                 min={0}
+                // 14 déc. 2026 — one couple per game, so one Cupidon at most (the engine refuses more).
+                max={roleId === "CUPIDON" ? 1 : undefined}
                 className="input w-20 text-center"
                 value={config.roleCounts[roleId] ?? 0}
                 onChange={(e) => setRoleCount(roleId, Number(e.target.value))}
@@ -630,6 +634,9 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
   const [killError, setKillError] = useState<string | null>(null);
   const bindLongPress = useLongPress(togglePlayerMark);
   const markedIds = admin.markedPlayerIds ?? [];
+  // 14 déc. 2026 — Cupidon's couple; shown only alongside a revealed role,
+  // so it stays as hidden as the roles themselves on the admin's screen.
+  const loverIds: string[] = admin.lovers?.loverIds ?? [];
 
   function toggleReveal(id: string) {
     setRevealedIds((prev) => {
@@ -682,6 +689,7 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
                 </button>
                 <span className="text-gold-300 text-xs shrink-0 tabular-nums">
                   {revealed ? ROLE_METADATA[roleByPlayer.get(p.id)!]?.displayName : "•••"}
+                  {revealed && loverIds.includes(p.id) && " 💘"}
                 </span>
                 {p.isAlive &&
                   (confirmingKillId === p.id ? (

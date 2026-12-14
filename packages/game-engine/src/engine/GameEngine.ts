@@ -11,7 +11,7 @@ import type {
   RoleId,
   Team,
 } from "@loupgarou/shared";
-import { CHEF_TITLE, DEFAULT_GAME_CONFIG, GAME_ALREADY_STARTED_ERROR, ROLE_IDS, ROLE_METADATA } from "@loupgarou/shared";
+import { CHEF_TITLE, DEFAULT_GAME_CONFIG, GAME_ALREADY_STARTED_ERROR, ROLE_IDS } from "@loupgarou/shared";
 import type { EngineContext, GameInternalState, InternalPlayer, NightScratch } from "../internalTypes";
 import type { GameEvent } from "../events";
 import { generateGameCode, generatePlayerId, generateReconnectToken } from "../util/ids";
@@ -29,6 +29,7 @@ import * as Barbie from "./Barbie";
 import * as SecondDebate from "./SecondDebate";
 import { processDeaths } from "./DeathQueue";
 import { checkVictory, isAlienStalemate } from "./VictoryConditions";
+import { finalTeamOf, getLoverIds, getPartnerId } from "./Lovers";
 
 export interface StartGameResult {
   playersAssigned: number;
@@ -84,6 +85,8 @@ export class GameEngine {
       pendingChasseurShooterIds: [],
       pendingChefSuccessionDeadChefId: null,
       rolesRevealedToPlayers: false,
+      lovers: null,
+      pendingLoversLinkedNotice: false,
       gameEndedNotified: false,
       createdAt: Date.now(),
       eventLog: [],
@@ -118,6 +121,9 @@ export class GameEngine {
       },
       recordEvent(event: GameEvent) {
         self.state.eventLog.push(event);
+      },
+      random() {
+        return self.rng();
       },
     };
   }
@@ -231,6 +237,10 @@ export class GameEngine {
     }
     if (pool.length > playerIds.length) {
       throw new Error("Il y a plus de rôles configurés que de joueurs.");
+    }
+    // 14 déc. 2026 — the game has exactly one couple (GameInternalState.lovers).
+    if ((this.state.config.roleCounts.CUPIDON ?? 0) > 1) {
+      throw new Error("Il ne peut y avoir qu'un seul Cupidon par partie.");
     }
     while (pool.length < playerIds.length) pool.push("VILLAGEOIS");
 
@@ -536,7 +546,13 @@ export class GameEngine {
     return all.filter((p) => currentStepRoleIds.includes(p.player.roleId));
   }
 
-  submitNightAction(playerId: string, actionType: string, targetId?: string, guessedRoleId?: RoleId): void {
+  submitNightAction(
+    playerId: string,
+    actionType: string,
+    targetId?: string,
+    guessedRoleId?: RoleId,
+    secondTargetId?: string,
+  ): void {
     if (this.state.phase !== "NIGHT") throw new Error("Ce n'est pas la nuit.");
     // 18 août 2026 — same guard, same bug class as castDayVote above: a
     // night kill that triggers a Chasseur's pending revenge shot leaves
@@ -550,7 +566,7 @@ export class GameEngine {
         "La nuit est en pause : en attente d'une action en cours (tir du Chasseur ou succession du Chef).",
       );
     }
-    NightResolver.submitNightAction(this.ctx(), playerId, actionType, targetId, guessedRoleId);
+    NightResolver.submitNightAction(this.ctx(), playerId, actionType, targetId, guessedRoleId, secondTargetId);
   }
 
   // -------------------------------------------------------------------
@@ -776,7 +792,44 @@ export class GameEngine {
           ? player.loupVertStolenPowerRoleId
           : null;
     }
+    // 14 déc. 2026 — Cupidon's couple. Each lover learns their partner's
+    // name (never their role); Cupidon himself remembers who he linked.
+    const partnerId = getPartnerId(this.state, playerId);
+    if (partnerId) {
+      const partner = this.state.players.get(partnerId);
+      if (partner) extras.lover = { partnerId, partnerNickname: partner.nickname };
+    }
+    if (this.state.lovers && this.state.lovers.cupidonId === playerId) {
+      extras.cupidonCouple = this.state.lovers.loverIds.map((id) => ({
+        id,
+        nickname: this.state.players.get(id)?.nickname ?? "?",
+      }));
+    }
     return extras;
+  }
+
+  /**
+   * 14 déc. 2026 — the two lovers, while BOTH are alive (one never outlives
+   * the other for long: grief follows in the same death batch). Membership
+   * of the couple's night chat — same "computed fresh from engine truth"
+   * pattern as getWolfRoomMemberIds().
+   */
+  getLoversRoomMemberIds(): string[] {
+    const ids = getLoverIds(this.state);
+    if (!ids) return [];
+    return ids.every((id) => this.state.players.get(id)?.isAlive) ? [...ids] : [];
+  }
+
+  /** Admin-only view of the couple (null until formed). */
+  getLovers(): { cupidonId: string; loverIds: [string, string] } | null {
+    return this.state.lovers ? { cupidonId: this.state.lovers.cupidonId, loverIds: [...this.state.lovers.loverIds] } : null;
+  }
+
+  /** True exactly once, right after the couple is formed — the server then tells both lovers privately. */
+  consumeLoversLinkedNotice(): [string, string] | null {
+    if (!this.state.pendingLoversLinkedNotice || !this.state.lovers) return null;
+    this.state.pendingLoversLinkedNotice = false;
+    return [...this.state.lovers.loverIds];
   }
 
   private static readonly WOLF_ROLE_IDS = new Set(["LOUP_GAROU", "LOUP_BLANC", "LOUP_VERT"]);
@@ -1444,7 +1497,9 @@ export class GameEngine {
         ? "Le village remporte la partie !"
         : this.state.winner === "LOUPS"
           ? "Les loups-garous remportent la partie !"
-          : "La partie est terminée.",
+          : this.state.winner === "AMOUREUX"
+            ? "Les amoureux remportent la partie !"
+            : "La partie est terminée.",
     );
   }
 
@@ -1477,7 +1532,12 @@ export class GameEngine {
     const lastDeaths: GameStatePublic["lastDeaths"] = this.state.lastDeathPlayerIds
       .map((id) => this.state.players.get(id))
       .filter((p): p is InternalPlayer => Boolean(p))
-      .map((p) => ({ playerId: p.id, nickname: p.nickname, roleId: p.roleId }));
+      .map((p) => ({
+        playerId: p.id,
+        nickname: p.nickname,
+        roleId: p.roleId,
+        ...(p.deathCause === "LOVER_GRIEF" ? { diedOfGrief: true } : {}),
+      }));
 
     return {
       code: this.state.code,
@@ -1585,6 +1645,7 @@ export class GameEngine {
       totalNights: this.state.nightNumber,
       totalDays: this.state.dayNumber,
       chefHistory: this.state.chef.electedId ? [this.state.chef.electedId] : [],
+      loverIds: getLoverIds(this.state) ? [...getLoverIds(this.state)!] : [],
     };
   }
 
@@ -1602,7 +1663,8 @@ export class GameEngine {
         playerId: p.id,
         nickname: p.nickname,
         roleId: p.roleId,
-        team: ROLE_METADATA[p.roleId].team,
+        // 14 déc. 2026 — a mixed couple's members count as "AMOUREUX" (see Lovers.finalTeamOf).
+        team: finalTeamOf(this.state, p),
         isAlive: p.isAlive,
         deathCause: p.deathCause,
         deathMoment: p.deathMoment,
@@ -1667,6 +1729,9 @@ export class GameEngine {
       // Backward-compatible with games persisted before this field existed
       // (see FEATURES.md §17.4a) — an old save simply has no history yet.
       eventLog: data.eventLog ?? [],
+      // 14 déc. 2026 — games saved before Cupidon existed have no couple.
+      lovers: data.lovers ?? null,
+      pendingLoversLinkedNotice: data.pendingLoversLinkedNotice ?? false,
     };
     return new GameEngine(state, rng);
   }

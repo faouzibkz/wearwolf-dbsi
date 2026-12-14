@@ -40,6 +40,8 @@ const ROLE_LABELS: Record<string, string> = {
   MOWGLI: "Mowgli",
   BARBIE: "Barbie",
   ALIEN: "Alien",
+  PRETRE: "Prêtre",
+  CUPIDON: "Cupidon",
 };
 
 // Presentation-only duplicate of the (French) labels the engine's admin log
@@ -55,9 +57,15 @@ const CAUSE_LABELS: Record<string, string> = {
   ALIEN_OUT_OF_CHANCES: "mort — plus aucune chance",
   BARBIE_REVEAL_WOLF: "démasqué par Barbie",
   BARBIE_REVEAL_MISFIRE: "emporté par le pouvoir de Barbie",
+  LOVER_GRIEF: "mort de chagrin",
 };
 
-const TEAM_LABELS: Record<string, string> = { VILLAGE: "Village", LOUPS: "Loups", SOLO: "Solitaire" };
+const TEAM_LABELS: Record<string, string> = {
+  VILLAGE: "Village",
+  LOUPS: "Loups",
+  SOLO: "Solitaire",
+  AMOUREUX: "Amoureux",
+};
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("fr-FR", { year: "numeric", month: "short", day: "numeric" });

@@ -77,6 +77,7 @@ export function submitNightAction(
   actionType: string,
   targetId?: string,
   guessedRoleId?: RoleId,
+  secondTargetId?: string,
 ): void {
   const player = ctx.getPlayer(playerId);
   if (!player.isAlive) throw new Error("Un joueur mort ne peut pas agir.");
@@ -89,8 +90,8 @@ export function submitNightAction(
   // roles/alien.ts) must throw BEFORE this player is marked as having
   // acted tonight, otherwise collectNightPrompts' onlyPending filter would
   // hide their prompt forever despite no valid action ever having landed.
-  role.applyNightAction(ctx, player, { playerId, actionType, targetId, guessedRoleId });
-  scratch.submittedActions[playerId] = { playerId, actionType, targetId, guessedRoleId };
+  role.applyNightAction(ctx, player, { playerId, actionType, targetId, guessedRoleId, secondTargetId });
+  scratch.submittedActions[playerId] = { playerId, actionType, targetId, guessedRoleId, secondTargetId };
 }
 
 /**

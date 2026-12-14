@@ -68,8 +68,26 @@ export function broadcastGameState(io: Server, engine: GameEngine): void {
       logs: engine.getLogs(),
       config: engine.getConfig(),
       markedPlayerIds: [...gameRegistry.getMarkedPlayerIds(code)],
+      lovers: engine.getLovers(),
     };
     io.to(adminSocketId).emit(SOCKET_EVENTS.ADMIN_STATE, payload);
+  }
+
+  // 14 déc. 2026 — Cupidon just formed the couple (by choice, or at random
+  // at the end of night 1): each lover is told privately, once, who they
+  // love. Never the partner's role, never anything to the room.
+  const lovers = engine.consumeLoversLinkedNotice();
+  if (lovers) {
+    const byId = new Map(engine.getPlayers().map((p) => [p.id, p.nickname]));
+    const [a, b] = lovers;
+    io.to(roomForPlayer(a)).emit(SOCKET_EVENTS.NOTIFICATION, {
+      type: "INFO",
+      message: `💘 Cupidon vous a uni(e) à ${byId.get(b) ?? "?"}. Si l'un de vous meurt, l'autre meurt de chagrin.`,
+    });
+    io.to(roomForPlayer(b)).emit(SOCKET_EVENTS.NOTIFICATION, {
+      type: "INFO",
+      message: `💘 Cupidon vous a uni(e) à ${byId.get(a) ?? "?"}. Si l'un de vous meurt, l'autre meurt de chagrin.`,
+    });
   }
 
   if (engine.consumePendingMowgliReveal()) {

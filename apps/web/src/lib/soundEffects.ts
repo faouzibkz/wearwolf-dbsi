@@ -115,11 +115,12 @@ export function playYourTurnChime(enabled: boolean): void {
  * stalemate ending where he's the last one standing; that case reuses the
  * darker wolves motif below rather than getting a third bespoke sound.
  */
-export function playVictoryFanfare(enabled: boolean, winner: "VILLAGE" | "LOUPS" | "SOLO"): void {
+export function playVictoryFanfare(enabled: boolean, winner: "VILLAGE" | "LOUPS" | "SOLO" | "AMOUREUX"): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  const notes = winner === "VILLAGE" ? [523, 659, 784, 1046] : [220, 246, 196, 174];
+  // 14 déc. 2026 — a winning couple (Cupidon) gets the bright motif too.
+  const notes = winner === "VILLAGE" || winner === "AMOUREUX" ? [523, 659, 784, 1046] : [220, 246, 196, 174];
   notes.forEach((freq, i) => tone(ctx, freq, now + i * 0.16, 0.35, "triangle", 0.16));
 }

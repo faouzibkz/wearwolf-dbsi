@@ -135,6 +135,14 @@ export const SOCKET_EVENTS = {
   AFTERLIFE_CHAT_MESSAGE: "afterlife:chatMessage",
   AFTERLIFE_CHAT_SEND: "afterlife:chatSend",
 
+  // --- 14 déc. 2026 — Cupidon's couple: a private two-person chat, open
+  // ONLY during the night (same "only matters at night" rule as the wolf
+  // room) and only while both lovers are alive. Membership comes from the
+  // engine (GameEngine.getLoversRoomMemberIds), never cached client-side. ---
+  LOVERS_ROOM_STATE: "lovers:roomState",
+  LOVERS_CHAT_MESSAGE: "lovers:chatMessage",
+  LOVERS_CHAT_SEND: "lovers:chatSend",
+
   // --- 14 déc. 2026 — spectator mode: a logged-in account that enters the
   // code of a game that has already started can watch it live (public
   // information only: same GAME_STATE / NIGHT_STEP_STATE / notifications
@@ -383,6 +391,8 @@ export interface NightActionSubmitPayload {
   targetId?: string;
   /** Only used by the Alien's "ALIEN_GUESS" action — which role he's claiming targetId holds. */
   guessedRoleId?: RoleId;
+  /** Only used by Cupidon's "LINK_LOVERS" action — the second lover (targetId is the first). */
+  secondTargetId?: string;
 }
 
 export interface NightPromptPayload {
@@ -475,6 +485,35 @@ export interface PrivateRoleStatePayload {
   loupVertHasChasseurPower?: boolean;
   /** LOUP_VERT only: which role's power (if any) he's holding for tonight only. */
   loupVertStolenPowerRoleId?: RoleId | null;
+  /**
+   * 14 déc. 2026 — set for each of Cupidon's two lovers (whatever their role):
+   * who they're in love with. Their partner's ROLE is never included.
+   */
+  lover?: { partnerId: string; partnerNickname: string };
+  /** CUPIDON only, once the couple exists: the two players he linked (he may be one of them). */
+  cupidonCouple?: { id: string; nickname: string }[];
+}
+
+/** 14 déc. 2026 — Cupidon's couple chat (night only). */
+export interface LoversChatSendPayload {
+  message: string;
+}
+
+export interface LoversChatMessagePayload {
+  playerId: string;
+  nickname: string;
+  message: string;
+  timestamp: number;
+}
+
+/**
+ * Pushed to each lover during the night only. `messages` is the couple's
+ * full history for this game (kept server-side), so a lover who reloads the
+ * page or reconnects can still reread what was said on earlier nights.
+ */
+export interface LoversRoomStatePayload {
+  members: { id: string; nickname: string }[];
+  messages: LoversChatMessagePayload[];
 }
 
 export interface WolfChatSendPayload {
@@ -578,6 +617,8 @@ export interface AdminStatePayload {
   config: GameConfig;
   /** 14 déc. 2026 — ids of players marked with ADMIN_TOGGLE_PLAYER_MARK in this game. Admin-only. */
   markedPlayerIds?: string[];
+  /** 14 déc. 2026 — Cupidon's couple, once formed. Admin-only. */
+  lovers?: { cupidonId: string; loverIds: [string, string] } | null;
 }
 
 export interface AdminTogglePlayerMarkPayload {
