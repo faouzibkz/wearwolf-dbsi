@@ -679,6 +679,37 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 
 ---
 
+## 35. Rôle L'Héritier (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+
+**Règles** (camp du village) :
+- **Nuit 1** : il choisit en secret un modèle, n'importe qui sauf lui-même. S'il ne choisit pas, le modèle est tiré au hasard.
+- Simple villageois tant que le modèle vit. **À la mort du modèle**, il prend en secret le rôle **actuel** du modèle, dans l'état où il est : potions déjà utilisées, chances restantes de l'Alien, tir du Prêtre, même père (secret) que le Mowgli d'origine. Un Mowgli déjà transformé le rend Loup-garou.
+- Il utilise ce nouveau rôle **à partir de son prochain tour**. S'il hérite en pleine nuit (tir du Prêtre, Alien) : pas de prompt ni de vote cette nuit-là, pas de chat des loups, rien côté Loup vert. S'il hérite le jour : pas de pouvoir de jour (Barbie, nuit précipitée de l'Alien) ce jour-là.
+- **Il n'hérite de rien** s'il meurt dans la même vague de morts que son modèle (chagrin d'amoureux compris).
+- **Chasseur** : s'il hérite du Chasseur et que le tir du Chasseur mourant le tue, il tire à son tour.
+- **Non hérités** : le titre de Chef, le lien d'amour, les pouvoirs volés par un Loup vert (il devient un Loup vert « neuf »).
+- **Cas particuliers** :
+  - Si le modèle est Cupidon, il devient Villageois.
+  - Si le modèle est un Héritier qui avait déjà hérité, il prend ce même rôle.
+  - Si le modèle est un Héritier qui n'avait pas encore hérité, il devient l'Héritier du même modèle. Si ce modèle serait lui-même, personne ou un joueur déjà mort, il devient Villageois.
+- La victoire est vérifiée **après** l'héritage : l'héritier du dernier loup fait continuer la partie.
+- Seul l'héritier est prévenu, en privé (🧬 notification + nouvelle carte de rôle). Badge 🧬 avec le nom du modèle dans son en-tête. L'admin voit « modèle : X » ou « hérité de X ».
+- À sa mort, il est révélé comme **« Héritier (devenu X) »**. Écran de fin : « 🧬 Héritier » sous sa carte.
+
+**Tests** :
+- Moteur 237 (22 nouveaux, `heritier.test.ts`, dont l'héritage en pleine nuit en mode SÉQUENTIEL), rating 37, serveur 171 (`heritierNotice.test.ts`). tsc OK, build web OK.
+- Parties de test en local, sur téléphone (375×812) et PC :
+  - choix du modèle ;
+  - mort du modèle Sorcière, puis action de Sorcière la nuit suivante (poison) ;
+  - mort annoncée « Héritier (devenu Sorcière) » ;
+  - écran de fin ;
+  - modèle tiré au hasard au minuteur ;
+  - aucune fuite vers le spectateur, aucune erreur serveur.
+
+**Commit** : `b55afd5` — **Tags** : `pre-heritier` (avant) / `feature-heritier`. **Rollback** : `git revert b55afd5` puis redéployer.
+
+---
+
 ## Recommandation pour la suite
 
 Fait et déployé (Phases 1, 2a, 2b, 3 — en production, cahier de charge #1) :
