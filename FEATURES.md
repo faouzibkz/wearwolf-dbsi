@@ -644,6 +644,8 @@ Fichier : `packages/shared/src/types.ts` (`DEFAULT_TIMERS`, `DEFAULT_GAME_CONFIG
 | Candidature au poste de Chef (`chefCandidacy`) | 45 s | **20 s** |
 | Vote du Chef compte double si plus de (`chefVoteBonusThreshold`) | 6 | **4** |
 
+**Commit** : `adeb5b3` — **Tag** : `feature-new-default-timers`. **Rollback** : `git revert adeb5b3` puis redéployer.
+
 Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession du Chef 30, vote MVP 120. Texte d'aide de l'écran admin mis à jour (« avec 4… tant qu'il reste 5 joueurs »). Le test `dayVoteTally` fixe désormais explicitement le seuil à 6 pour tester la règle elle-même. Tests : 197/37/165 OK.
 
 ---
