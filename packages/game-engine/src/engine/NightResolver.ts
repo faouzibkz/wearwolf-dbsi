@@ -4,6 +4,7 @@ import type { EngineContext, InternalPlayer, NightScratch } from "../internalTyp
 import { getRolesByNightPriority, ROLE_REGISTRY } from "../roles/registry";
 import type { NightActionRequest } from "../roles/Role";
 import { processDeaths } from "./DeathQueue";
+import { isInheritanceFresh } from "./Heritier";
 
 export function createNightScratch(nightNumber: number, alienForcedNightfall = false): NightScratch {
   return {
@@ -81,6 +82,9 @@ export function submitNightAction(
 ): void {
   const player = ctx.getPlayer(playerId);
   if (!player.isAlive) throw new Error("Un joueur mort ne peut pas agir.");
+  if (isInheritanceFresh(ctx.state, player)) {
+    throw new Error("Vous venez d'hériter de ce rôle : vous l'utiliserez à partir de la prochaine nuit.");
+  }
   const role = ROLE_REGISTRY[player.roleId];
   if (!role.applyNightAction) throw new Error("Ce rôle n'a pas d'action de nuit.");
   const scratch = ctx.state.nightScratch;

@@ -71,6 +71,14 @@ export interface InternalPlayer {
   // --- Prêtre (see roles/pretre.ts) ---
   /** One-shot power, once per game — but unlike Barbie's, usable from night 1 and any night after, at the holder's own discretion. */
   pretreShotUsed: boolean;
+
+  // --- Héritier (see engine/Heritier.ts) ---
+  /** The model he picked on night 1 (null until then). Kept after inheriting, for the admin view. */
+  heritierModelId: string | null;
+  /** True once this player, an Héritier, has inherited (roleId is then the inherited role). */
+  wasHeritier: boolean;
+  /** When he inherited — he only acts with the new role from his next turn (see isInheritanceFresh). */
+  heritierInheritedAt: { phase: "NIGHT" | "DAY"; number: number } | null;
 }
 
 export interface NightActionSubmitted {
@@ -81,6 +89,15 @@ export interface NightActionSubmitted {
   guessedRoleId?: RoleId;
   /** Only used by Cupidon's "LINK_LOVERS" action — the second lover (targetId is the first). */
   secondTargetId?: string;
+}
+
+/** 14 déc. 2026 — private message owed to an Héritier whose model just died (see GameEngine.consumeHeritierNotices). */
+export interface HeritierNotice {
+  heirId: string;
+  modelNickname: string;
+  /** The role he now holds — or null when he instead became the Héritier of his late model's own model. */
+  newRoleId: RoleId | null;
+  newModelNickname: string | null;
 }
 
 /** Transient scratch space, rebuilt fresh every night. */
@@ -249,6 +266,8 @@ export interface GameInternalState {
    * server has told both lovers privately (see consumeLoversLinkedNotice()).
    */
   pendingLoversLinkedNotice: boolean;
+  /** 14 déc. 2026 — Héritier inheritances not yet told to the heir (consumed by the server). */
+  pendingHeritierNotices: HeritierNotice[];
   /** One-shot latch for GameEngine.consumeGameEndedNotification() — see that method's doc comment. */
   gameEndedNotified: boolean;
   createdAt: number;

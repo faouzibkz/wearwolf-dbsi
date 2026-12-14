@@ -30,6 +30,11 @@ import * as SecondDebate from "./SecondDebate";
 import { processDeaths } from "./DeathQueue";
 import { checkVictory, isAlienStalemate } from "./VictoryConditions";
 import { finalTeamOf, getLoverIds, getPartnerId } from "./Lovers";
+import { isInheritanceFresh } from "./Heritier";
+import type { HeritierNotice } from "../internalTypes";
+
+/** 14 déc. 2026 — an Héritier tried to use his inherited role the same turn he got it. */
+const FRESH_HEIR_ERROR = "Vous venez d'hériter de ce rôle : vous pourrez l'utiliser à partir de votre prochain tour.";
 
 export interface StartGameResult {
   playersAssigned: number;
@@ -87,6 +92,7 @@ export class GameEngine {
       rolesRevealedToPlayers: false,
       lovers: null,
       pendingLoversLinkedNotice: false,
+      pendingHeritierNotices: [],
       gameEndedNotified: false,
       createdAt: Date.now(),
       eventLog: [],
@@ -111,7 +117,17 @@ export class GameEngine {
         return [...self.state.players.values()].filter((p) => p.isAlive);
       },
       getAliveByRole(roleId: RoleId) {
-        return [...self.state.players.values()].filter((p) => p.isAlive && p.roleId === roleId);
+        // 14 déc. 2026 — an Héritier who inherited during THIS night only
+        // acts with his new role from the next one: he is invisible to every
+        // night-role lookup (prompts, sequential steps, resolve(), events)
+        // until then. Outside NIGHT nothing is filtered (day logic and
+        // victory checks see him as what he now is).
+        return [...self.state.players.values()].filter(
+          (p) =>
+            p.isAlive &&
+            p.roleId === roleId &&
+            !(self.state.phase === "NIGHT" && isInheritanceFresh(self.state, p)),
+        );
       },
       log(message: string) {
         self.appendLog(message);
@@ -194,6 +210,9 @@ export class GameEngine {
       alienWolfChancesLeft: 1,
       alienLastGuessResult: null,
       pretreShotUsed: false,
+      heritierModelId: null,
+      wasHeritier: false,
+      heritierInheritedAt: null,
     };
     this.state.players.set(player.id, player);
     this.state.playerOrder.push(player.id);
@@ -422,6 +441,7 @@ export class GameEngine {
 
   canBarbieUsePower(barbieId: string): boolean {
     if (this.state.phase !== "DAY_1_DISCUSSION" && this.state.phase !== "DAY_DISCUSSION") return false;
+    if (this.isFreshHeir(barbieId)) return false;
     return Barbie.canUsePower(this.ctx(), barbieId);
   }
 
@@ -434,6 +454,7 @@ export class GameEngine {
     if (this.state.phase !== "DAY_1_DISCUSSION" && this.state.phase !== "DAY_DISCUSSION") {
       throw new Error("Ce n'est pas le moment.");
     }
+    if (this.isFreshHeir(barbieId)) throw new Error(FRESH_HEIR_ERROR);
     this.snapshot();
     const outcome = Barbie.usePower(this.ctx(), barbieId, targetId);
     // Handles the victory check, any pending blockers (e.g. the revealed
@@ -469,7 +490,7 @@ export class GameEngine {
   canAlienForceNightfall(alienId: string): boolean {
     if (this.state.phase !== "DAY_1_DISCUSSION" && this.state.phase !== "DAY_DISCUSSION") return false;
     const player = this.state.players.get(alienId);
-    return Boolean(player && player.isAlive && player.roleId === "ALIEN");
+    return Boolean(player && player.isAlive && player.roleId === "ALIEN" && !this.isFreshHeir(alienId));
   }
 
   triggerAlienNightfall(alienId: string): void {
@@ -483,6 +504,7 @@ export class GameEngine {
     if (!player.isAlive) {
       throw new Error("Un joueur mort ne peut pas agir.");
     }
+    if (this.isFreshHeir(alienId)) throw new Error(FRESH_HEIR_ERROR);
     // Defensive: a Chasseur shot or Chef-succession pick already queued up
     // from something earlier in the discussion must resolve on its own
     // terms before the night can start — jumping straight to NIGHT out
@@ -703,7 +725,7 @@ export class GameEngine {
   }
 
   getLoupVertGuessEligibleTargets(loupVertId: string): string[] {
-    if (this.state.phase !== "NIGHT") return [];
+    if (this.state.phase !== "NIGHT" || this.isFreshHeir(loupVertId)) return [];
     return LoupVert.guessEligibleTargetIds(this.ctx(), loupVertId);
   }
 
@@ -712,6 +734,7 @@ export class GameEngine {
     const player = this.state.players.get(loupVertId);
     if (!player) return true;
     if (this.state.nightNumber < 2) return true;
+    if (this.isFreshHeir(loupVertId)) return true; // inherited tonight: from the next night on
     return player.loupVertLastGuessNight === this.state.nightNumber;
   }
 
@@ -721,17 +744,19 @@ export class GameEngine {
     guessedRoleId: RoleId,
   ): LoupVert.LoupVertGuessOutcome {
     if (this.state.phase !== "NIGHT") throw new Error("Ce n'est pas la nuit.");
+    if (this.isFreshHeir(loupVertId)) throw new Error(FRESH_HEIR_ERROR);
     return LoupVert.submitGuess(this.ctx(), loupVertId, targetId, guessedRoleId);
   }
 
   /** The stolen-power prompt, if he currently holds a one-night power he hasn't used yet tonight. */
   getLoupVertStolenPowerPrompt(loupVertId: string) {
-    if (this.state.phase !== "NIGHT") return null;
+    if (this.state.phase !== "NIGHT" || this.isFreshHeir(loupVertId)) return null;
     return LoupVert.getStolenPowerPrompt(this.ctx(), loupVertId);
   }
 
   submitLoupVertStolenPowerAction(loupVertId: string, actionType: string, targetId?: string): void {
     if (this.state.phase !== "NIGHT") throw new Error("Ce n'est pas la nuit.");
+    if (this.isFreshHeir(loupVertId)) throw new Error(FRESH_HEIR_ERROR);
     LoupVert.submitStolenPowerAction(this.ctx(), loupVertId, actionType, targetId);
   }
 
@@ -799,6 +824,11 @@ export class GameEngine {
       const partner = this.state.players.get(partnerId);
       if (partner) extras.lover = { partnerId, partnerNickname: partner.nickname };
     }
+    // 14 déc. 2026 — the Héritier's own secret: his model, until he inherits.
+    if (player.roleId === "HERITIER" && player.heritierModelId) {
+      const model = this.state.players.get(player.heritierModelId);
+      if (model) extras.heritierModel = { id: model.id, nickname: model.nickname };
+    }
     if (this.state.lovers && this.state.lovers.cupidonId === playerId) {
       extras.cupidonCouple = this.state.lovers.loverIds.map((id) => ({
         id,
@@ -838,7 +868,24 @@ export class GameEngine {
   getWolfRoomMemberIds(): string[] {
     return [...this.state.players.values()]
       .filter((p) => p.isAlive && GameEngine.WOLF_ROLE_IDS.has(p.roleId))
+      // 14 déc. 2026 — an Héritier who became a wolf mid-night joins the
+      // pack from the next night (not tonight's vote, not tonight's room).
+      .filter((p) => !(this.state.phase === "NIGHT" && isInheritanceFresh(this.state, p)))
       .map((p) => p.id);
+  }
+
+  /** 14 déc. 2026 — true while this player's inherited role isn't usable yet (see Heritier.ts). */
+  private isFreshHeir(playerId: string): boolean {
+    const player = this.state.players.get(playerId);
+    return Boolean(player && isInheritanceFresh(this.state, player));
+  }
+
+  /** 14 déc. 2026 — inheritances not yet told to their heir. One-shot: the server tells each heir privately. */
+  consumeHeritierNotices(): HeritierNotice[] {
+    if (this.state.pendingHeritierNotices.length === 0) return [];
+    const notices = this.state.pendingHeritierNotices;
+    this.state.pendingHeritierNotices = [];
+    return notices;
   }
 
   /**
@@ -1527,6 +1574,7 @@ export class GameEngine {
         isSpectator: p.isSpectator,
         // A dead player's role is public knowledge; a living one's never is.
         revealedRoleId: p.isAlive ? undefined : p.roleId,
+        ...(!p.isAlive && p.wasHeritier ? { revealedWasHeritier: true } : {}),
       }));
 
     const lastDeaths: GameStatePublic["lastDeaths"] = this.state.lastDeathPlayerIds
@@ -1537,6 +1585,7 @@ export class GameEngine {
         nickname: p.nickname,
         roleId: p.roleId,
         ...(p.deathCause === "LOVER_GRIEF" ? { diedOfGrief: true } : {}),
+        ...(p.wasHeritier ? { wasHeritier: true } : {}),
       }));
 
     return {
@@ -1607,7 +1656,12 @@ export class GameEngine {
   getAdminRoles(): PlayerPrivateRole[] {
     return this.state.playerOrder.map((id) => {
       const p = this.state.players.get(id)!;
-      return { playerId: p.id, roleId: p.roleId };
+      return {
+        playerId: p.id,
+        roleId: p.roleId,
+        ...(p.roleId === "HERITIER" || p.wasHeritier ? { heritierModelId: p.heritierModelId ?? null } : {}),
+        ...(p.wasHeritier ? { wasHeritier: true } : {}),
+      };
     });
   }
 
@@ -1646,6 +1700,7 @@ export class GameEngine {
       totalDays: this.state.dayNumber,
       chefHistory: this.state.chef.electedId ? [this.state.chef.electedId] : [],
       loverIds: getLoverIds(this.state) ? [...getLoverIds(this.state)!] : [],
+      heritierIds: this.state.playerOrder.filter((id) => this.state.players.get(id)!.wasHeritier),
     };
   }
 
@@ -1732,7 +1787,14 @@ export class GameEngine {
       // 14 déc. 2026 — games saved before Cupidon existed have no couple.
       lovers: data.lovers ?? null,
       pendingLoversLinkedNotice: data.pendingLoversLinkedNotice ?? false,
+      pendingHeritierNotices: data.pendingHeritierNotices ?? [],
     };
+    // 14 déc. 2026 — players saved before the Héritier existed.
+    for (const p of state.players.values()) {
+      p.heritierModelId ??= null;
+      p.wasHeritier ??= false;
+      p.heritierInheritedAt ??= null;
+    }
     return new GameEngine(state, rng);
   }
 }

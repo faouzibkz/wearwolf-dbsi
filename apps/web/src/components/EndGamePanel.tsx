@@ -24,6 +24,7 @@ interface EndGamePanelProps {
 export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode, hostToken, readOnly = false }: EndGamePanelProps) {
   const s = stats as EndGameStats;
   const loverIds = s.loverIds ?? [];
+  const heritierIds = s.heritierIds ?? [];
   const headline =
     s.winner === "VILLAGE"
       ? { emoji: "🏆🧑‍🌾", text: "Le village l'emporte !" }
@@ -46,6 +47,9 @@ export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode,
             <p className="text-center text-sm mt-1 text-night-100/80">
               {r.nickname} {!r.isAlive && "†"}
               {loverIds.includes(r.playerId) && " 💘"}
+              {heritierIds.includes(r.playerId) && (
+                <span className="block text-xs text-emerald-300/80">🧬 Héritier</span>
+              )}
               {mvpResult?.winners.some((w) => w.playerId === r.playerId) && " 🏅"}
             </p>
           </div>

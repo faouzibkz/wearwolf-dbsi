@@ -1,5 +1,6 @@
 import type { Server } from "socket.io";
 import {
+  ROLE_METADATA,
   SOCKET_EVENTS,
   type AdminStatePayload,
   type GameStatePublic,
@@ -88,6 +89,25 @@ export function broadcastGameState(io: Server, engine: GameEngine): void {
       type: "INFO",
       message: `💘 Cupidon vous a uni(e) à ${byId.get(a) ?? "?"}. Si l'un de vous meurt, l'autre meurt de chagrin.`,
     });
+  }
+
+  // 14 déc. 2026 — an Héritier's model just died: he's told privately what
+  // he now is (or who his new model is), and gets his new role card.
+  for (const notice of engine.consumeHeritierNotices()) {
+    const message = notice.newRoleId
+      ? `🧬 Votre modèle ${notice.modelNickname} est mort : vous héritez de son rôle. Vous êtes maintenant ` +
+        `${ROLE_METADATA[notice.newRoleId].displayName} — vous l'utiliserez à partir de votre prochain tour.`
+      : `🧬 Votre modèle ${notice.modelNickname} est mort sans avoir rien hérité : vous héritez désormais de ` +
+        `${notice.newModelNickname ?? "?"}.`;
+    io.to(roomForPlayer(notice.heirId)).emit(SOCKET_EVENTS.NOTIFICATION, { type: "INFO", message });
+    if (notice.newRoleId) {
+      const payload: RoleAssignedPayload = {
+        playerId: notice.heirId,
+        roleId: engine.getPlayerRole(notice.heirId),
+        wolfTeammates: engine.getWolfTeammates(notice.heirId),
+      };
+      io.to(roomForPlayer(notice.heirId)).emit(SOCKET_EVENTS.ROLE_ASSIGNED, payload);
+    }
   }
 
   if (engine.consumePendingMowgliReveal()) {

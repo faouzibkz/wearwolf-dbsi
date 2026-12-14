@@ -1,7 +1,8 @@
 "use client";
 
-import { ROLE_METADATA, type PlayerPublic } from "@loupgarou/shared";
+import type { PlayerPublic } from "@loupgarou/shared";
 import { useLongPress } from "@/lib/useLongPress";
+import { revealedRoleLabel } from "@/lib/roleLabel";
 
 export function PlayerList({
   players,
@@ -56,7 +57,7 @@ export function PlayerList({
               <span className={`truncate ${!p.isAlive ? "line-through" : ""}`}>{p.nickname}</span>
               {p.revealedRoleId && (
                 <span className="text-xs text-blood-300 truncate">
-                  💀 {ROLE_METADATA[p.revealedRoleId].displayName}
+                  💀 {revealedRoleLabel(p.revealedRoleId, p.revealedWasHeritier)}
                 </span>
               )}
             </span>

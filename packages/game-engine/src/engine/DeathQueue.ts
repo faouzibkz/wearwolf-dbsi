@@ -1,6 +1,7 @@
 import type { EngineContext } from "../internalTypes";
 import { ROLE_REGISTRY } from "../roles/registry";
 import { getPartnerId } from "./Lovers";
+import { handleModelDeath } from "./Heritier";
 
 const CAUSE_LABELS: Record<string, string> = {
   LOUP_GAROU_ATTACK: "attaqué par les loups-garous",
@@ -112,6 +113,14 @@ export function processDeaths(ctx: EngineContext, deaths: DeathRequest[]): strin
     if (partnerId && ctx.state.players.get(partnerId)?.isAlive) {
       queue.push({ playerId: partnerId, cause: "LOVER_GRIEF" });
     }
+
+    // 14 déc. 2026 — Héritier: whoever picked this player as model takes
+    // their role now. Runs AFTER the grief death is queued, so an Héritier
+    // dying in this same batch (grief included) is seen as pending and
+    // inherits nothing. A Chasseur's shot is not queued here (it waits for
+    // the shooter), so an Héritier killed BY that shot has already
+    // inherited — and, if he inherited the Chasseur, shoots in turn.
+    handleModelDeath(ctx, player, new Set(queue.map((d) => d.playerId)));
   }
 
   return actuallyDied;

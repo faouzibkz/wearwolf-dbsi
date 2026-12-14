@@ -637,6 +637,12 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
   // 14 déc. 2026 — Cupidon's couple; shown only alongside a revealed role,
   // so it stays as hidden as the roles themselves on the admin's screen.
   const loverIds: string[] = admin.lovers?.loverIds ?? [];
+  const heirInfo = new Map(
+    admin.roles
+      .filter((r) => r.heritierModelId !== undefined)
+      .map((r) => [r.playerId, { heritierModelId: r.heritierModelId ?? null, wasHeritier: Boolean(r.wasHeritier) }]),
+  );
+  const nicknameById = new Map(admin.state.players.map((p) => [p.id, p.nickname]));
 
   function toggleReveal(id: string) {
     setRevealedIds((prev) => {
@@ -690,6 +696,13 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
                 <span className="text-gold-300 text-xs shrink-0 tabular-nums">
                   {revealed ? ROLE_METADATA[roleByPlayer.get(p.id)!]?.displayName : "•••"}
                   {revealed && loverIds.includes(p.id) && " 💘"}
+                  {/* 14 déc. 2026 — Héritier: his model (and whether he already inherited). */}
+                  {revealed && heirInfo.get(p.id) && (
+                    <span className="block text-[10px] text-emerald-300/80 normal-nums">
+                      🧬 {heirInfo.get(p.id)!.wasHeritier ? "hérité de " : "modèle : "}
+                      {nicknameById.get(heirInfo.get(p.id)!.heritierModelId ?? "") ?? "pas encore choisi"}
+                    </span>
+                  )}
                 </span>
                 {p.isAlive &&
                   (confirmingKillId === p.id ? (

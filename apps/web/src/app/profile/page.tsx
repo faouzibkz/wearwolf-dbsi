@@ -49,6 +49,7 @@ const ROLE_LABELS: Record<string, string> = {
   ALIEN: "Alien",
   PRETRE: "Prêtre",
   CUPIDON: "Cupidon",
+  HERITIER: "Héritier",
 };
 
 function formatDate(iso: string): string {

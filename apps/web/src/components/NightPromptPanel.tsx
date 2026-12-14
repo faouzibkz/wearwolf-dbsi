@@ -18,6 +18,9 @@ const ACTION_LABELS: Record<string, string> = {
   SORCIERE_ACT: "Les loups ont choisi une victime. Que faites-vous ?",
   MARK: "Désignez un joueur qui recevra +2 votes demain.",
   CHOOSE_FATHER: "Choisissez en secret le joueur qui sera votre « père ».",
+  CHOOSE_MODEL:
+    "Choisissez en secret votre modèle : à sa mort, vous hériterez de son rôle. " +
+    "Sans choix avant la fin du temps, il sera tiré au hasard.",
   LINK_LOVERS:
     "Choisissez les deux amoureux — vous pouvez vous choisir vous-même. Si l'un meurt, l'autre meurt de chagrin. " +
     "Sans choix avant la fin du temps, le couple sera tiré au hasard.",

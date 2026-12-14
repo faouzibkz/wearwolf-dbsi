@@ -492,6 +492,8 @@ export interface PrivateRoleStatePayload {
   lover?: { partnerId: string; partnerNickname: string };
   /** CUPIDON only, once the couple exists: the two players he linked (he may be one of them). */
   cupidonCouple?: { id: string; nickname: string }[];
+  /** 14 déc. 2026 — HERITIER only, until he inherits: the model he picked (secret, only he knows). */
+  heritierModel?: { id: string; nickname: string };
 }
 
 /** 14 déc. 2026 — Cupidon's couple chat (night only). */

@@ -25,6 +25,7 @@ export const ROLE_IDS = [
   "ALIEN",
   "PRETRE",
   "CUPIDON",
+  "HERITIER",
 ] as const;
 
 export type RoleId = (typeof ROLE_IDS)[number];
@@ -183,6 +184,7 @@ export const DEFAULT_NIGHT_STEP_DURATION_SECONDS = 20;
  */
 export const DEFAULT_NIGHT_STEP_DURATIONS: Partial<Record<RoleId, number>> = {
   CUPIDON: 25,
+  HERITIER: 15,
   MOWGLI: 15,
   SALVATEUR: 15,
   PRETRE: 20,
@@ -417,6 +419,18 @@ export const ROLE_METADATA: Record<RoleId, RoleDefinitionMeta> = {
     hasNightAction: true,
     hasDeathTrigger: false,
   },
+  HERITIER: {
+    id: "HERITIER",
+    displayName: "Héritier",
+    team: "VILLAGE",
+    shortDescription:
+      "La première nuit, choisit en secret un modèle (pas lui-même ; au hasard s'il ne choisit pas). " +
+      "Simple villageois tant que son modèle vit. Quand le modèle meurt, il hérite en secret de son " +
+      "rôle actuel, dans son état (potions déjà utilisées comprises), et l'utilise dès la nuit suivante. " +
+      "S'il meurt en même temps que son modèle, il n'hérite de rien.",
+    hasNightAction: true,
+    hasDeathTrigger: false,
+  },
 };
 
 export interface PlayerPublic {
@@ -432,6 +446,8 @@ export interface PlayerPublic {
    * roles never appear here or anywhere else in the public state.
    */
   revealedRoleId?: RoleId;
+  /** 14 déc. 2026 — dead player who was an Héritier and had inherited: shown as « Héritier (devenu X) », X = revealedRoleId. */
+  revealedWasHeritier?: boolean;
 }
 
 /**
@@ -446,12 +462,18 @@ export interface RevealedDeath {
   roleId: RoleId;
   /** 14 déc. 2026 — true when this player died of grief because their lover (Cupidon's couple) died. */
   diedOfGrief?: boolean;
+  /** 14 déc. 2026 — an Héritier who had inherited roleId: announced as « Héritier (devenu X) ». */
+  wasHeritier?: boolean;
 }
 
 /** Only ever sent to the admin, or to a player about themself. */
 export interface PlayerPrivateRole {
   playerId: string;
   roleId: RoleId;
+  /** 14 déc. 2026 — admin view: the model this Héritier picked (null if not yet), until he inherits. */
+  heritierModelId?: string | null;
+  /** 14 déc. 2026 — admin view: true once this player, an Héritier, has inherited roleId. */
+  wasHeritier?: boolean;
 }
 
 export interface LogEntry {
@@ -600,6 +622,8 @@ export interface EndGameStats {
   chefHistory: string[];
   /** 14 déc. 2026 — Cupidon's two lovers (empty if there was no couple), shown with 💘 on the end screen. */
   loverIds?: string[];
+  /** 14 déc. 2026 — Héritiers who had inherited (shown « Héritier → X » on the end screen). */
+  heritierIds?: string[];
 }
 
 /**

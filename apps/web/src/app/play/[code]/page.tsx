@@ -56,6 +56,7 @@ import { LoversChat } from "@/components/LoversChat";
 import { AfterlifeChat } from "@/components/AfterlifeChat";
 import { EndGamePanel } from "@/components/EndGamePanel";
 import { SpectatorIndicator } from "@/components/SpectatorIndicator";
+import { revealedRoleLabel } from "@/lib/roleLabel";
 //import { NotesButton } from "@/components/NotesButton";
 //import { RoleCompositionButton } from "@/components/RoleCompositionButton";
 
@@ -73,6 +74,7 @@ import { SpectatorIndicator } from "@/components/SpectatorIndicator";
  */
 const NIGHT_WAKE_TEXT: Partial<Record<RoleId, string>> = {
   CUPIDON: "💘 Cupidon se réveille…",
+  HERITIER: "🧬 L'Héritier se réveille…",
   MOWGLI: "🌿 Mowgli se réveille…",
   SALVATEUR: "🛡️ Le Salvateur se réveille…",
   ALIEN: "👽 L'Alien se réveille…",
@@ -246,8 +248,8 @@ export default function PlayPage() {
         const deathNotifications: NotificationPayload[] = newDeaths.map((d) => ({
           type: "INFO",
           message: d.diedOfGrief
-            ? `💔 ${d.nickname} meurt de chagrin — il/elle était ${ROLE_METADATA[d.roleId].displayName}.`
-            : `☠️ ${d.nickname} est mort(e) — il/elle était ${ROLE_METADATA[d.roleId].displayName}.`,
+            ? `💔 ${d.nickname} meurt de chagrin — il/elle était ${revealedRoleLabel(d.roleId, d.wasHeritier)}.`
+            : `☠️ ${d.nickname} est mort(e) — il/elle était ${revealedRoleLabel(d.roleId, d.wasHeritier)}.`,
         }));
         setNotifications((prev) => [...prev.slice(-4), ...deathNotifications]);
       } else if (s.lastDeaths.length === 0) {
@@ -452,6 +454,15 @@ export default function PlayPage() {
                 title="Votre amoureux·se — si l'un meurt, l'autre meurt de chagrin"
               >
                 💘 {privateRoleState.lover.partnerNickname}
+              </span>
+            )}
+            {/* 14 déc. 2026 — the Héritier's secret model, only while he still is the Héritier. */}
+            {!isSpectator && role === "HERITIER" && privateRoleState.heritierModel && (
+              <span
+                className="rounded-full border border-emerald-400/40 bg-night-800/80 px-2 py-0.5 text-xs font-normal text-emerald-300"
+                title="Votre modèle — à sa mort, vous héritez de son rôle"
+              >
+                🧬 {privateRoleState.heritierModel.nickname}
               </span>
             )}
             {!isSpectator && !privateRoleState.lover && privateRoleState.cupidonCouple && (
@@ -1130,7 +1141,7 @@ function PhaseView({
               {state.lastDeaths.map((d) => (
                 <li key={d.playerId} className="text-sm text-night-100/90">
                   <strong className="text-blood-300">{d.nickname}</strong> était{" "}
-                  <span className="text-gold-300">{ROLE_METADATA[d.roleId].displayName}</span>.
+                  <span className="text-gold-300">{revealedRoleLabel(d.roleId, d.wasHeritier)}</span>.
                 </li>
               ))}
             </ul>
@@ -1152,7 +1163,7 @@ function PhaseView({
               {state.lastDeaths.map((d) => (
                 <li key={d.playerId} className="text-sm text-night-100/90">
                   <strong className="text-blood-300">{d.nickname}</strong> était{" "}
-                  <span className="text-gold-300">{ROLE_METADATA[d.roleId].displayName}</span>.
+                  <span className="text-gold-300">{revealedRoleLabel(d.roleId, d.wasHeritier)}</span>.
                 </li>
               ))}
             </ul>
