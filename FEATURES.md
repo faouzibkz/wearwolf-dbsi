@@ -650,6 +650,35 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 
 ---
 
+## 34. Rôle Cupidon + correction « fin de partie par minuteur » (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+
+**Règles de Cupidon** (camp du village) :
+- **Nuit 1 seulement.** Il unit deux joueurs vivants au choix, lui-même compris, ou deux autres joueurs. S'il ne choisit pas avant la fin de la nuit, le couple est tiré au hasard (il peut en faire partie).
+- Chaque amoureux reçoit en privé le **nom** de son partenaire, jamais son rôle (notification + badge 💘 dans l'en-tête). Cupidon voit le couple qu'il a formé.
+- **Chat des amoureux** privé, ouvert **la nuit seulement**. L'historique reste relisible après un rechargement. Le loup amoureux garde aussi le chat des loups.
+- **Chagrin** : si un amoureux meurt, l'autre meurt juste après (annoncé « 💔 X meurt de chagrin »). Les effets en chaîne restent valables : tir du Chasseur, succession du Chef.
+- **Couple mixte** (camps différents, recalculé en direct, donc un Mowgli devenu loup compte) : aucun camp ne peut gagner tant que le couple vit. Les amoureux gagnent (« Les amoureux l'emportent ! », équipe `AMOUREUX`) s'ils sont les deux derniers vivants. Un couple du même camp gagne avec son camp.
+- Après la nuit 1, Cupidon est un simple villageois. **Un seul Cupidon par partie** (refus au démarrage + champ limité à 1 dans l'admin).
+- L'admin voit 💘 à côté des rôles révélés des amoureux. Écran de fin, historique, profil et rating mis à jour : `AMOUREUX` est noté comme une équipe solo.
+
+**Bugs préexistants trouvés pendant les tests et corrigés :**
+1. **Une partie terminée par un minuteur n'envoyait jamais `GAME_ENDED`.** Cas concernés : minuteur de nuit, dernier votant passé, Chef mort ou Chasseur qui ne choisit pas à temps. Conséquences : pas d'écran de fin, pas de vote MVP, et historique/rating/XP enregistrés seulement quand quelqu'un agissait de nouveau. Les minuteurs passent maintenant par le même `sync()` que toutes les actions (`timers.ts` → `setAfterTimerMutation`). Test de non-régression : `timerGameEnded.test.ts`, qui échoue sans la correction.
+2. Quand une 2ᵉ mort s'ajoutait dans la même phase (deux retraits admin, vote puis tir du Chasseur…), la 1ʳᵉ était annoncée une seconde fois. Désormais seules les nouvelles morts sont annoncées.
+
+**Tests** : moteur 215 (18 nouveaux, `cupidon.test.ts`), rating 37, serveur 170 (5 nouveaux), tsc OK, build web OK.
+**Parties de test en local** (bots + navigateur, téléphone 375×812 et PC) :
+- Choix manuel de Cupidon.
+- Couple tiré au hasard au minuteur.
+- Chat la nuit, historique après rechargement, refus pour les non-amoureux.
+- Mort de chagrin, la nuit et le jour.
+- Victoire du village avec un couple mixte mort ; victoire des amoureux.
+- Écran de fin après une fin par minuteur.
+- Aucune fuite vers le spectateur, aucune erreur serveur.
+
+**Commit** : `3895be6` — **Tags** : `pre-cupidon` (avant) / `feature-cupidon`. **Rollback** : `git revert 3895be6` puis redéployer. Un revert retire aussi la correction `GAME_ENDED` ; pour la garder, revenir seulement sur les fichiers Cupidon.
+
+---
+
 ## Recommandation pour la suite
 
 Fait et déployé (Phases 1, 2a, 2b, 3 — en production, cahier de charge #1) :
