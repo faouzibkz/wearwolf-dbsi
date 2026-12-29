@@ -604,7 +604,7 @@ Vérifié après déploiement : `/health` OK via le proxy, page d'accueil 200, `
 
 ---
 
-## 32. Rôles leurres dans l'Afterlife pour les joueurs marqués + mode spectateur (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+## 32. Rôles leurres dans l'Afterlife pour les joueurs marqués + mode spectateur (14 déc. 2026) — ✅ Déployé (14 déc. 2026)
 
 Base : la version en ligne sur le projet GCP de l'ami (`3538bde`, code applicatif = `bac699f`). Tag du point de retour : `pre-afterlife-decoys-spectator`.
 
@@ -650,7 +650,7 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 
 ---
 
-## 34. Rôle Cupidon + correction « fin de partie par minuteur » (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+## 34. Rôle Cupidon + correction « fin de partie par minuteur » (14 déc. 2026) — ✅ Déployé (14 déc. 2026)
 
 **Règles de Cupidon** (camp du village) :
 - **Nuit 1 seulement.** Il unit deux joueurs vivants au choix, lui-même compris, ou deux autres joueurs. S'il ne choisit pas avant la fin de la nuit, le couple est tiré au hasard (il peut en faire partie).
@@ -679,7 +679,7 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 
 ---
 
-## 35. Rôle L'Héritier (14 déc. 2026) — ✅ Testé en local, pas encore déployé
+## 35. Rôle L'Héritier (14 déc. 2026) — ✅ Déployé (14 déc. 2026)
 
 **Règles** (camp du village) :
 - **Nuit 1** : il choisit en secret un modèle, n'importe qui sauf lui-même. S'il ne choisit pas, le modèle est tiré au hasard.
@@ -707,6 +707,31 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
   - aucune fuite vers le spectateur, aucune erreur serveur.
 
 **Commit** : `b55afd5` — **Tags** : `pre-heritier` (avant) / `feature-heritier`. **Rollback** : `git revert b55afd5` puis redéployer.
+
+---
+
+## 36. Rôle Le Parieur (29 déc. 2026) — ✅ Testé en local, pas encore déployé
+
+**Règles** (solitaire, gagne seul) :
+- **Chaque nuit**, il parie sur le joueur que les loups vont viser. C'est la **cible** qui compte, même si elle est sauvée. Pas d'attaque = pas de point.
+- Les paris gagnés **s'additionnent** ; un pari perdu ne coûte rien. Pas de choix à temps (ou « Ne pas parier cette nuit ») = pas de pari, jamais de tirage au hasard.
+- Pas sur lui-même, ni sur le même joueur deux nuits de suite.
+- **Victoire** : vivant à l'aube avec assez de paris gagnés, la partie s'arrête et il gagne seul (testé avant les autres camps).
+- **Nombre de paris** : 2 jusqu'à 10 joueurs, 3 à partir de 11. Modifiable dans la configuration admin (`parieurBetsToWin`, vide = automatique).
+- Chaque matin, il apprend en privé s'il a gagné son pari (🎲). Le village voit un bandeau **anonyme** tant qu'il est à un pari de la victoire. Avec un seul pari nécessaire, pas de bandeau au départ.
+- **Un seul Parieur** par partie. L'Héritier qui hérite de lui repart de 0.
+- L'Alien et le Parieur ne comptent ni pour le village ni pour les loups : 1 loup + 1 villageois + le Parieur = victoire des loups.
+
+**Icône** : `apps/web/src/assets/parieur.webp` ; `RoleIcon.tsx` permet une image à la place de l'emoji.
+
+**Tests** :
+- Moteur 259 (22 nouveaux, `parieur.test.ts`), rating 37, serveur 172 (`parieurNotice.test.ts`). tsc : seulement les 2 erreurs déjà connues de `persistence.ts`. Build web OK.
+- Parties de test en local (bots) :
+  - téléphone (375×812) : pari, cible sauvée comptée, bandeau, victoire, écran de fin ;
+  - PC : mode SÉQUENTIEL, Parieur tué puis Héritier à 0/2, pari non fait, nuit passée, réglage admin enregistré, écran de fin côté loup, historique ;
+  - aucune fuite vers le spectateur, aucune erreur serveur.
+
+**Commit** : `312adda` — **Tags** : `pre-parieur` (avant) / `feature-parieur`. **Rollback** : `git revert 312adda` puis redéployer.
 
 ---
 
