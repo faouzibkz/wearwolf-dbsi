@@ -110,6 +110,18 @@ export function broadcastGameState(io: Server, engine: GameEngine): void {
     }
   }
 
+  // 29 déc. 2026 — the Parieur's bet result, for him alone. The
+  // village's own warning is GameStatePublic.parieurOneBetAway.
+  const bet = engine.consumeParieurNotice();
+  if (bet) {
+    io.to(roomForPlayer(bet.playerId)).emit(SOCKET_EVENTS.NOTIFICATION, {
+      type: "INFO",
+      message: bet.correct
+        ? `🎲 Pari gagné ! Les loups visaient bien ${bet.targetNickname} (${bet.won}/${bet.needed}).`
+        : `🎲 Pari perdu : les loups ne visaient pas ${bet.targetNickname} (${bet.won}/${bet.needed}).`,
+    });
+  }
+
   if (engine.consumePendingMowgliReveal()) {
     io.to(roomForGame(code)).emit(SOCKET_EVENTS.NOTIFICATION, {
       type: "MOWGLI_TRANSFORMED",

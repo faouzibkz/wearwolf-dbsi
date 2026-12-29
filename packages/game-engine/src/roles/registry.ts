@@ -15,6 +15,7 @@ import { alienRole } from "./alien";
 import { pretreRole } from "./pretre";
 import { cupidonRole } from "./cupidon";
 import { heritierRole } from "./heritier";
+import { parieurRole } from "./parieur";
 
 /**
  * Single registration point for every role module. This is the ONLY file
@@ -36,6 +37,7 @@ export const ROLE_REGISTRY: Record<RoleId, RoleModule> = {
   PRETRE: pretreRole,
   CUPIDON: cupidonRole,
   HERITIER: heritierRole,
+  PARIEUR: parieurRole,
 };
 
 export function getRolesByNightPriority(): RoleModule[] {

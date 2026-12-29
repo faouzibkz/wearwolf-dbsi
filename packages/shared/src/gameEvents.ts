@@ -92,6 +92,14 @@ export type GameEvent =
       correct: boolean;
     }
   | {
+      /** 29 déc. 2026 — recorded in engine/Parieur.ts once the wolves' target is final. */
+      type: "PARIEUR_BET";
+      night: number;
+      actorId: string;
+      targetId: string;
+      correct: boolean;
+    }
+  | {
       type: "LOUP_VERT_GUESS";
       night: number;
       actorId: string;

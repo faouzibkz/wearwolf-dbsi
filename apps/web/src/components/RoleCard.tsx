@@ -2,24 +2,7 @@
 
 import type { RoleId } from "@loupgarou/shared";
 import { ROLE_METADATA } from "@loupgarou/shared";
-
-export const ROLE_EMOJI: Record<RoleId, string> = {
-  VILLAGEOIS: "🧑‍🌾",
-  LOUP_GAROU: "🐺",
-  LOUP_BLANC: "🐺",
-  LOUP_VERT: "🐺",
-  SORCIERE: "🧙‍♀️",
-  VOYANTE: "🔮",
-  SALVATEUR: "🛡️",
-  CHASSEUR: "🏹",
-  CORBEAU: "🐦‍⬛",
-  MOWGLI: "🌿",
-  BARBIE: "💃",
-  ALIEN: "👽",
-  PRETRE: "✝️",
-  CUPIDON: "💘",
-  HERITIER: "🧬",
-};
+import { RoleIcon } from "./RoleIcon";
 
 export function RoleCard({
   roleId,
@@ -38,7 +21,9 @@ export function RoleCard({
         compact ? "p-4" : "p-6"
       }`}
     >
-      <div className="text-5xl mb-3 text-center">{ROLE_EMOJI[roleId]}</div>
+      <div className="text-5xl mb-3 text-center">
+        <RoleIcon roleId={roleId} />
+      </div>
       <h2 className="font-display text-xl text-gold-300 text-center mb-1">{meta.displayName}</h2>
       <p className="text-xs uppercase tracking-wide text-center text-night-600 mb-3">
         {meta.team === "LOUPS"

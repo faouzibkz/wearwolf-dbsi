@@ -108,6 +108,8 @@ export function wasSoleSurvivor(
   allSummaries: FinalPlayerSummary[],
   winner: Team | null,
 ): boolean {
+  // 29 déc. 2026 — the Parieur always wins alone: being "the last of his team" means nothing for him.
+  if (winner === "PARIEUR") return false;
   if (!winner || !summary.isAlive || summary.team !== winner) return false;
   const aliveOnWinningTeam = allSummaries.filter((s) => s.isAlive && s.team === winner);
   return aliveOnWinningTeam.length === 1 && aliveOnWinningTeam[0]!.playerId === summary.playerId;

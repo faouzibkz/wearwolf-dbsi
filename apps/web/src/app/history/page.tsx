@@ -43,6 +43,7 @@ const ROLE_LABELS: Record<string, string> = {
   PRETRE: "Prêtre",
   CUPIDON: "Cupidon",
   HERITIER: "Héritier",
+  PARIEUR: "Parieur",
 };
 
 // Presentation-only duplicate of the (French) labels the engine's admin log
@@ -66,6 +67,7 @@ const TEAM_LABELS: Record<string, string> = {
   LOUPS: "Loups",
   SOLO: "Solitaire",
   AMOUREUX: "Amoureux",
+  PARIEUR: "Parieur",
 };
 
 function formatDate(iso: string): string {

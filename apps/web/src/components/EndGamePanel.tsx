@@ -7,6 +7,7 @@ import { SOCKET_EVENTS } from "@loupgarou/shared";
 import { emitWithAck } from "@/lib/socket";
 import { clearPlayerSession, saveAdminSession, savePlayerSession } from "@/lib/session";
 import { RoleCard } from "./RoleCard";
+import { RoleIcon } from "./RoleIcon";
 import { CountdownTimer } from "./CountdownTimer";
 
 interface EndGamePanelProps {
@@ -25,8 +26,19 @@ export function EndGamePanel({ stats, myPlayerId, mvpState, mvpResult, gameCode,
   const s = stats as EndGameStats;
   const loverIds = s.loverIds ?? [];
   const heritierIds = s.heritierIds ?? [];
+  const parieurName = s.roleReveal.find((r) => r.playerId === s.parieurWinnerId)?.nickname;
   const headline =
-    s.winner === "VILLAGE"
+    s.winner === "PARIEUR"
+      ? {
+          emoji: (
+            <>
+              🏆
+              <RoleIcon roleId="PARIEUR" />
+            </>
+          ),
+          text: `Le Parieur${parieurName ? ` (${parieurName})` : ""} l'emporte, seul contre tous !`,
+        }
+      : s.winner === "VILLAGE"
       ? { emoji: "🏆🧑‍🌾", text: "Le village l'emporte !" }
       : s.winner === "AMOUREUX"
         ? { emoji: "🏆💘", text: "Les amoureux l'emportent !" }

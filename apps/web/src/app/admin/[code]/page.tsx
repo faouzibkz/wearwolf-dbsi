@@ -7,6 +7,7 @@ import {
   DEFAULT_NIGHT_STEP_DURATIONS,
   DEFAULT_NIGHT_STEP_DURATION_SECONDS,
   ROLE_IDS,
+  parieurBetsNeeded,
   ROLE_METADATA,
   SOCKET_EVENTS,
   type AdminStatePayload,
@@ -200,6 +201,9 @@ function ControlBar({ admin }: { admin: AdminStatePayload }) {
   );
 }
 
+/** Roles the engine refuses more than one of. */
+const ONE_PER_GAME: RoleId[] = ["CUPIDON", "PARIEUR"];
+
 function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminStatePayload; joinUrl: string }) {
   // Seeded from the engine's REAL current config (not DEFAULT_GAME_CONFIG)
   // — useState only ever reads this initializer on first mount, so this
@@ -211,8 +215,8 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
   const [busy, setBusy] = useState(false);
 
   function setRoleCount(roleId: RoleId, count: number) {
-    // Cupidon: one couple per game, so never more than one (the engine also refuses it at start).
-    const capped = roleId === "CUPIDON" ? Math.min(1, Math.max(0, count)) : Math.max(0, count);
+    // Cupidon (one couple) and the Parieur (wins alone): never more than one per game (the engine also refuses it at start).
+    const capped = ONE_PER_GAME.includes(roleId) ? Math.min(1, Math.max(0, count)) : Math.max(0, count);
     setConfig((c) => ({ ...c, roleCounts: { ...c.roleCounts, [roleId]: capped } }));
   }
 
@@ -251,8 +255,7 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
               <input
                 type="number"
                 min={0}
-                // 14 déc. 2026 — one couple per game, so one Cupidon at most (the engine refuses more).
-                max={roleId === "CUPIDON" ? 1 : undefined}
+                max={ONE_PER_GAME.includes(roleId) ? 1 : undefined}
                 className="input w-20 text-center"
                 value={config.roleCounts[roleId] ?? 0}
                 onChange={(e) => setRoleCount(roleId, Number(e.target.value))}
@@ -302,6 +305,30 @@ function LobbyConfig({ code, admin, joinUrl }: { code: string; admin: AdminState
           Une fois la discussion du jour terminée (à partir du jour 2), le Chef peut accorder ce nombre de
           temps de parole supplémentaires avant le vote — ou n&apos;en accorder aucun.
         </p>
+
+        {(config.roleCounts.PARIEUR ?? 0) > 0 && (
+          <>
+            <label className="flex items-center justify-between gap-2 text-sm">
+              <span>🎲 Parieur — paris gagnés nécessaires pour gagner :</span>
+              <input
+                type="number"
+                min={1}
+                className="input w-20 text-center"
+                placeholder={String(parieurBetsNeeded(null, admin.state.players.length))}
+                value={config.parieurBetsToWin ?? ""}
+                onChange={(e) =>
+                  setConfig((c) => ({
+                    ...c,
+                    parieurBetsToWin: e.target.value === "" ? null : Math.max(1, Math.floor(Number(e.target.value))),
+                  }))
+                }
+              />
+            </label>
+            <p className="text-xs text-night-600 -mt-2">
+              Vide = automatique : 2 paris jusqu&apos;à 10 joueurs, 3 à partir de 11.
+            </p>
+          </>
+        )}
 
         <h3 className="font-display text-gold-300 pt-2">Minuteurs (secondes)</h3>
         <p className="text-xs text-night-600 -mt-1">
@@ -642,6 +669,7 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
       .filter((r) => r.heritierModelId !== undefined)
       .map((r) => [r.playerId, { heritierModelId: r.heritierModelId ?? null, wasHeritier: Boolean(r.wasHeritier) }]),
   );
+  const betInfo = new Map(admin.roles.flatMap((r) => (r.parieurBets ? [[r.playerId, r.parieurBets] as const] : [])));
   const nicknameById = new Map(admin.state.players.map((p) => [p.id, p.nickname]));
 
   function toggleReveal(id: string) {
@@ -697,6 +725,11 @@ function DashboardBody({ admin }: { admin: AdminStatePayload }) {
                   {revealed ? ROLE_METADATA[roleByPlayer.get(p.id)!]?.displayName : "•••"}
                   {revealed && loverIds.includes(p.id) && " 💘"}
                   {/* 14 déc. 2026 — Héritier: his model (and whether he already inherited). */}
+                  {revealed && betInfo.get(p.id) && (
+                    <span className="block text-[10px] text-gold-300/70">
+                      🎲 {betInfo.get(p.id)!.won}/{betInfo.get(p.id)!.needed} paris
+                    </span>
+                  )}
                   {revealed && heirInfo.get(p.id) && (
                     <span className="block text-[10px] text-emerald-300/80 normal-nums">
                       🧬 {heirInfo.get(p.id)!.wasHeritier ? "hérité de " : "modèle : "}

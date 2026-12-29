@@ -37,6 +37,7 @@ export const DEFAULT_ROLE_DIFFICULTY: Partial<Record<RoleId, number>> = {
   PRETRE: 1.2,
   CUPIDON: 1.1,
   HERITIER: 1.2,
+  PARIEUR: 1.35,
 };
 
 /** Neutral coefficient used for any role with no explicit entry (see doc comment above). */

@@ -50,6 +50,7 @@ const ROLE_LABELS: Record<string, string> = {
   PRETRE: "Prêtre",
   CUPIDON: "Cupidon",
   HERITIER: "Héritier",
+  PARIEUR: "Parieur",
 };
 
 function formatDate(iso: string): string {

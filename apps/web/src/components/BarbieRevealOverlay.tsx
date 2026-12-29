@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ROLE_METADATA, type BarbieRevealResultPayload } from "@loupgarou/shared";
-import { ROLE_EMOJI } from "./RoleCard";
+import { RoleIcon } from "./RoleIcon";
 
 /**
  * The one deliberately public, whole-room reveal in the game: Barbie points
@@ -63,7 +63,9 @@ export function BarbieRevealOverlay({
                 : "border-gold-400 bg-gradient-to-b from-night-800 to-night-950"
             }`}
           >
-            <span className="text-5xl">{ROLE_EMOJI[result.targetRoleId]}</span>
+            <span className="text-5xl">
+              <RoleIcon roleId={result.targetRoleId} />
+            </span>
             <p className="font-display text-xl text-gold-300 text-center px-3">{meta.displayName}</p>
           </div>
         </div>

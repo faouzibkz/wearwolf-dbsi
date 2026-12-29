@@ -24,6 +24,9 @@ const ACTION_LABELS: Record<string, string> = {
   LINK_LOVERS:
     "Choisissez les deux amoureux — vous pouvez vous choisir vous-même. Si l'un meurt, l'autre meurt de chagrin. " +
     "Sans choix avant la fin du temps, le couple sera tiré au hasard.",
+  PLACE_BET:
+    "Qui les loups vont-ils attaquer cette nuit ? Pariez sur un joueur : c'est leur cible qui compte, même si elle est sauvée. " +
+    "Sans choix avant la fin du temps, vous ne pariez pas cette nuit.",
   ALIEN_GUESS: "Devinez le rôle exact d'un joueur (facultatif).",
   ALIEN_GUESS_MANDATORY: "Vous avez précipité la nuit : vous devez deviner le rôle d'un joueur cette nuit.",
   PRETRE_SHOOT:
@@ -265,6 +268,47 @@ export function NightPromptPanel({
         >
           {ready ? `💘 Unir ${nameOf(pair[0]!)} et ${nameOf(pair[1]!)}` : "💘 Choisissez deux joueurs"}
         </button>
+        <CountdownTimer endsAt={prompt.deadlineAt} />
+      </div>
+    );
+  }
+
+  if (prompt.actionType === "PLACE_BET") {
+    const ctx = prompt.context as { won: number; needed: number };
+    const target = eligible.find((p) => p.id === selected);
+    return (
+      <div className="space-y-4 animate-fade-in">
+        <p className="text-sm text-night-100/80">{ACTION_LABELS.PLACE_BET}</p>
+        <p className="text-xs text-night-100/60">
+          🎲 Paris gagnés :{" "}
+          <strong className="text-gold-300">
+            {ctx.won}/{ctx.needed}
+          </strong>
+          . Vous ne pouvez pas parier deux nuits de suite sur le même joueur.
+        </p>
+        <PlayerList players={eligible} selectable selectedId={selected} onSelect={setSelected} />
+        {connectionBanner}
+        {submitError && (
+          <p className="text-sm text-blood-300 bg-blood-500/10 border border-blood-500/30 rounded-lg px-3 py-2">
+            {submitError}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn-primary disabled:opacity-40"
+            disabled={!target || submitting || !isConnected}
+            onClick={() => target && submitAndConfirm("PLACE_BET", target.id, undefined, `Pari sur ${target.nickname}`)}
+          >
+            🎲 Parier{target ? ` sur ${target.nickname}` : ""}
+          </button>
+          <button
+            className="btn-secondary disabled:opacity-40"
+            disabled={submitting || !isConnected}
+            onClick={() => submitAndConfirm("SKIP", undefined, undefined, "Aucun pari cette nuit")}
+          >
+            Ne pas parier cette nuit
+          </button>
+        </div>
         <CountdownTimer endsAt={prompt.deadlineAt} />
       </div>
     );

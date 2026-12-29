@@ -56,7 +56,8 @@ function clampScore(score: number): number {
 export function genericPerformanceScore(ctx: PerformanceContext): number {
   const survivalRatio =
     ctx.totalNights > 0 ? Math.min(1, ctx.nightsSurvived / ctx.totalNights) : ctx.summary.isAlive ? 1 : 0;
-  const isSolo = ctx.summary.team === "SOLO" || ctx.summary.team === "AMOUREUX";
+  const isSolo =
+    ctx.summary.team === "SOLO" || ctx.summary.team === "AMOUREUX" || ctx.summary.team === "PARIEUR";
   const survivalWeight = isSolo ? 0.85 : 0.6;
   const outcomeWeight = 1 - survivalWeight;
   const outcomeComponent = ctx.won ? 1 : 0;
@@ -119,6 +120,13 @@ export function sorcierePerformanceScore(ctx: PerformanceContext): number {
 export function alienPerformanceScore(ctx: PerformanceContext): number {
   const guesses = eventsOfType(ctx.events, "ALIEN_GUESS");
   const usefulness = guesses.length === 0 ? null : guesses.filter((e) => e.correct).length / guesses.length;
+  return blendUsefulness(genericPerformanceScore(ctx), usefulness, 0.4);
+}
+
+/** 29 déc. 2026 — reading the wolves is the Parieur's whole game: same weight as the Alien's guesses. */
+export function parieurPerformanceScore(ctx: PerformanceContext): number {
+  const bets = eventsOfType(ctx.events, "PARIEUR_BET");
+  const usefulness = bets.length === 0 ? null : bets.filter((e) => e.correct).length / bets.length;
   return blendUsefulness(genericPerformanceScore(ctx), usefulness, 0.4);
 }
 
@@ -217,6 +225,7 @@ export const PERFORMANCE_SCORERS: Partial<Record<RoleId, PerformanceScorer>> = {
   BARBIE: barbiePerformanceScore,
   CORBEAU: corbeauPerformanceScore,
   PRETRE: pretrePerformanceScore,
+  PARIEUR: parieurPerformanceScore,
 };
 
 export function computePerformanceScore(ctx: PerformanceContext): number {

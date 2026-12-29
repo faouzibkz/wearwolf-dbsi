@@ -43,7 +43,8 @@ import {
   playVictoryFanfare,
   playYourTurnChime,
 } from "@/lib/soundEffects";
-import { RoleCard, ROLE_EMOJI } from "@/components/RoleCard";
+import { RoleCard } from "@/components/RoleCard";
+import { RoleIcon } from "@/components/RoleIcon";
 import { PlayerList } from "@/components/PlayerList";
 import { CountdownTimer } from "@/components/CountdownTimer";
 import { NightPromptPanel } from "@/components/NightPromptPanel";
@@ -75,6 +76,7 @@ import { revealedRoleLabel } from "@/lib/roleLabel";
 const NIGHT_WAKE_TEXT: Partial<Record<RoleId, string>> = {
   CUPIDON: "💘 Cupidon se réveille…",
   HERITIER: "🧬 L'Héritier se réveille…",
+  PARIEUR: "🎲 Le Parieur se réveille…",
   MOWGLI: "🌿 Mowgli se réveille…",
   SALVATEUR: "🛡️ Le Salvateur se réveille…",
   ALIEN: "👽 L'Alien se réveille…",
@@ -442,7 +444,9 @@ export default function PlayPage() {
                 className="flex items-center gap-1 rounded-full border border-gold-400/40 bg-night-800/80 px-2 py-0.5 text-xs font-normal text-gold-300 hover:border-gold-400/70"
                 title="Voir mon rôle"
               >
-                <span>{ROLE_EMOJI[role]}</span>
+                <span>
+                  <RoleIcon roleId={role} />
+                </span>
                 <span>{ROLE_METADATA[role].displayName}</span>
               </button>
             )}
@@ -463,6 +467,15 @@ export default function PlayPage() {
                 title="Votre modèle — à sa mort, vous héritez de son rôle"
               >
                 🧬 {privateRoleState.heritierModel.nickname}
+              </span>
+            )}
+            {/* 29 déc. 2026 — the Parieur's own score, on his screen only. */}
+            {!isSpectator && role === "PARIEUR" && privateRoleState.parieurBets && (
+              <span
+                className="rounded-full border border-gold-400/40 bg-night-800/80 px-2 py-0.5 text-xs font-normal text-gold-300"
+                title="Paris gagnés / nécessaires pour gagner"
+              >
+                🎲 {privateRoleState.parieurBets.won}/{privateRoleState.parieurBets.needed}
               </span>
             )}
             {!isSpectator && !privateRoleState.lover && privateRoleState.cupidonCouple && (
@@ -508,6 +521,13 @@ export default function PlayPage() {
         <div className="rounded-lg border border-gold-400/40 bg-night-800/80 px-3 py-2 text-center text-sm text-gold-300">
           ⏸ En pause — un·e joueur·se a un problème de connexion. La partie reprendra automatiquement dès son
           retour.
+        </div>
+      )}
+
+      {/* 29 déc. 2026 — anonymous warning, shown to everyone for as long as it's true. */}
+      {state.parieurOneBetAway && (
+        <div className="rounded-lg border border-blood-400/50 bg-blood-500/10 px-3 py-2 text-center text-sm text-blood-300">
+          🎲 Le Parieur n&apos;est plus qu&apos;à un pari de la victoire !
         </div>
       )}
 

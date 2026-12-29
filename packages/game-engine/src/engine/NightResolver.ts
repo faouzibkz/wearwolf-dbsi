@@ -5,6 +5,7 @@ import { getRolesByNightPriority, ROLE_REGISTRY } from "../roles/registry";
 import type { NightActionRequest } from "../roles/Role";
 import { processDeaths } from "./DeathQueue";
 import { isInheritanceFresh } from "./Heritier";
+import { settleBet } from "./Parieur";
 
 export function createNightScratch(nightNumber: number, alienForcedNightfall = false): NightScratch {
   return {
@@ -20,6 +21,7 @@ export function createNightScratch(nightNumber: number, alienForcedNightfall = f
     voyanteInspections: [],
     corbeauMarkTargetId: null,
     mowgliFatherChosen: false,
+    parieurBet: null,
     submittedActions: {},
     deaths: [],
     alienForcedNightfall,
@@ -132,6 +134,7 @@ export function resolveNight(ctx: EngineContext, nightNumber: number): { anyoneD
   scratch.deaths = actuallyDied;
 
   recordNightEvents(ctx, scratch, wolfTarget, actuallyDied);
+  settleBet(ctx, wolfTarget);
 
   return { anyoneDied: actuallyDied.length > 0 };
 }

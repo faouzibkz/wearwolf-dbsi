@@ -79,6 +79,12 @@ export interface InternalPlayer {
   wasHeritier: boolean;
   /** When he inherited — he only acts with the new role from his next turn (see isInheritanceFresh). */
   heritierInheritedAt: { phase: "NIGHT" | "DAY"; number: number } | null;
+
+  // --- Parieur (see engine/Parieur.ts) ---
+  /** Bets won so far. */
+  parieurWins: number;
+  /** His most recent settled bet — the same player can't be bet on two nights in a row. */
+  parieurLastBet: { night: number; targetId: string } | null;
 }
 
 export interface NightActionSubmitted {
@@ -100,6 +106,15 @@ export interface HeritierNotice {
   newModelNickname: string | null;
 }
 
+/** 29 déc. 2026 — result of the Parieur's bet, owed to him at dawn (see GameEngine.consumeParieurNotice). */
+export interface ParieurNotice {
+  playerId: string;
+  targetNickname: string;
+  correct: boolean;
+  won: number;
+  needed: number;
+}
+
 /** Transient scratch space, rebuilt fresh every night. */
 export interface NightScratch {
   nightNumber: number;
@@ -114,6 +129,8 @@ export interface NightScratch {
   voyanteInspections: { voyanteId: string; targetId: string; result: "LOUP" | "NON_LOUP" }[];
   corbeauMarkTargetId: string | null;
   mowgliFatherChosen: boolean;
+  /** Tonight's Parieur bet, if any (absent in nights saved before the role existed). */
+  parieurBet?: { playerId: string; targetId: string } | null;
   submittedActions: Record<string, NightActionSubmitted>; // playerId -> action
   deaths: string[]; // resolved at end of night resolution
   /**
@@ -268,6 +285,8 @@ export interface GameInternalState {
   pendingLoversLinkedNotice: boolean;
   /** 14 déc. 2026 — Héritier inheritances not yet told to the heir (consumed by the server). */
   pendingHeritierNotices: HeritierNotice[];
+  /** 29 déc. 2026 — the Parieur's last bet result, not yet delivered (consumed by the server at dawn). */
+  pendingParieurNotice: ParieurNotice | null;
   /** One-shot latch for GameEngine.consumeGameEndedNotification() — see that method's doc comment. */
   gameEndedNotified: boolean;
   createdAt: number;

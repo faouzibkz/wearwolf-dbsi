@@ -26,6 +26,7 @@ export const ROLE_IDS = [
   "PRETRE",
   "CUPIDON",
   "HERITIER",
+  "PARIEUR",
 ] as const;
 
 export type RoleId = (typeof ROLE_IDS)[number];
@@ -43,7 +44,7 @@ export const CHEF_TITLE = "CHEF_DU_VILLAGE" as const;
  * presence never changes who wins between the other two teams). It only
  * shows up here for descriptive purposes (role card badge, etc).
  */
-export type Team = "VILLAGE" | "LOUPS" | "SOLO" | "AMOUREUX";
+export type Team = "VILLAGE" | "LOUPS" | "SOLO" | "AMOUREUX" | "PARIEUR";
 /*
  * 14 déc. 2026 — "AMOUREUX" is never a role's team (no ROLE_METADATA entry
  * uses it): it only ever appears as a game `winner`, and as a player's
@@ -190,6 +191,7 @@ export const DEFAULT_NIGHT_STEP_DURATIONS: Partial<Record<RoleId, number>> = {
   PRETRE: 20,
   ALIEN: 20,
   VOYANTE: 15,
+  PARIEUR: 20,
   LOUP_GAROU: 30,
   LOUP_BLANC: 30,
   LOUP_VERT: 30,
@@ -213,6 +215,12 @@ export interface GameConfig {
    * tables, down for smaller ones. See engine/SecondDebate.ts.
    */
   secondDebateSlots: number;
+  /**
+   * 29 déc. 2026 — how many won bets the Parieur needs to win the game.
+   * `null` (default) = automatic, from the number of players: see
+   * parieurBetsNeeded().
+   */
+  parieurBetsToWin: number | null;
   /** progression between phases: admin clicks "next" vs automatic on timer expiry */
   autoProgress: boolean;
   /**
@@ -262,6 +270,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   loupBlancRule: { mode: "EVERY_SECOND_NIGHT" },
   chefVoteBonusThreshold: 4,
   secondDebateSlots: 2,
+  parieurBetsToWin: null,
   autoProgress: true,
   soundEffectsEnabled: true,
   name: "Partie sans nom",
@@ -270,6 +279,16 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   nightStepDurations: {},
   nightStepDisabled: [],
 };
+
+/**
+ * 29 déc. 2026 — won bets the Parieur needs: the admin's own number if he
+ * set one, else 2 up to 10 players and 3 from 11. Tolerates a missing or
+ * invalid setting (games saved before the role existed, a bad payload).
+ */
+export function parieurBetsNeeded(configured: number | null | undefined, playerCount: number): number {
+  if (typeof configured === "number" && Number.isFinite(configured) && configured >= 1) return Math.floor(configured);
+  return playerCount <= 10 ? 2 : 3;
+}
 
 export interface RoleDefinitionMeta {
   id: RoleId;
@@ -431,6 +450,18 @@ export const ROLE_METADATA: Record<RoleId, RoleDefinitionMeta> = {
     hasNightAction: true,
     hasDeathTrigger: false,
   },
+  PARIEUR: {
+    id: "PARIEUR",
+    displayName: "Parieur",
+    team: "SOLO",
+    shortDescription:
+      "Joue seul, contre tous. Chaque nuit, il parie sur le joueur que les loups vont attaquer (même si " +
+      "la victime est sauvée). Jamais sur lui-même, ni deux nuits de suite sur le même joueur. Quand il a " +
+      "gagné assez de paris et qu'il est vivant au matin, il gagne seul la partie. Le village est prévenu " +
+      "quand il ne lui manque plus qu'un pari.",
+    hasNightAction: true,
+    hasDeathTrigger: false,
+  },
 };
 
 export interface PlayerPublic {
@@ -474,6 +505,8 @@ export interface PlayerPrivateRole {
   heritierModelId?: string | null;
   /** 14 déc. 2026 — admin view: true once this player, an Héritier, has inherited roleId. */
   wasHeritier?: boolean;
+  /** 29 déc. 2026 — admin view, PARIEUR only: his score. */
+  parieurBets?: { won: number; needed: number };
 }
 
 export interface LogEntry {
@@ -612,6 +645,8 @@ export interface GameStatePublic {
    * every existing test fixture) stay valid without it.
    */
   spectators?: string[];
+  /** 29 déc. 2026 — true while a living Parieur is one won bet away from winning. Anonymous: never says who. */
+  parieurOneBetAway?: boolean;
 }
 
 export interface EndGameStats {
@@ -624,6 +659,8 @@ export interface EndGameStats {
   loverIds?: string[];
   /** 14 déc. 2026 — Héritiers who had inherited (shown « Héritier → X » on the end screen). */
   heritierIds?: string[];
+  /** 29 déc. 2026 — set only when the Parieur won: who he was. */
+  parieurWinnerId?: string;
 }
 
 /**

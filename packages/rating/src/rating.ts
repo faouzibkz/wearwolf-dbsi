@@ -73,6 +73,8 @@ export function specializedScopeForTeam(team: Team): SpecializedRatingScope {
     // 14 déc. 2026 — a mixed couple (Cupidon) plays against everyone else,
     // like a solo role: rated in the same scope.
     case "AMOUREUX":
+    // 29 déc. 2026 — a winning Parieur (his role team is SOLO anyway).
+    case "PARIEUR":
       return "SOLO";
   }
 }

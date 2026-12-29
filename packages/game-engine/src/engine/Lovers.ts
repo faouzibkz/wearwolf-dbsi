@@ -55,6 +55,9 @@ export function isMixedCoupleAlive(ctx: EngineContext): boolean {
 
 /** The team a player is counted in for end-of-game results: "AMOUREUX" for both members of a mixed couple. */
 export function finalTeamOf(state: GameInternalState, p: InternalPlayer): Team {
+  // 29 déc. 2026 — a winning Parieur wins strictly alone: not with a lover,
+  // and not with the Alien, who shares his "SOLO" role team.
+  if (state.winner === "PARIEUR" && p.isAlive && p.roleId === "PARIEUR") return "PARIEUR";
   if (isMixedCouple(state) && getLoverIds(state)!.includes(p.id)) return "AMOUREUX";
   return teamOf(p);
 }

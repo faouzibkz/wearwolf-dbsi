@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ROLE_IDS, ROLE_METADATA, type RoleId } from "@loupgarou/shared";
-import { ROLE_EMOJI } from "@/components/RoleCard";
+import { RoleIcon } from "@/components/RoleIcon";
 
 /**
  * A small floating button, mirroring NotesButton.tsx's expand/collapse
@@ -42,7 +42,7 @@ export function RoleCompositionButton({ composition }: { composition: Partial<Re
             {rows.map(({ roleId, count }) => (
               <li key={roleId} className="flex items-center justify-between text-sm text-night-100/80">
                 <span>
-                  {ROLE_EMOJI[roleId]} {ROLE_METADATA[roleId].displayName}
+                  <RoleIcon roleId={roleId} /> {ROLE_METADATA[roleId].displayName}
                 </span>
                 <span className="text-gold-300 font-display">×{count}</span>
               </li>

@@ -28,10 +28,11 @@ import * as LoupVert from "./LoupVert";
 import * as Barbie from "./Barbie";
 import * as SecondDebate from "./SecondDebate";
 import { processDeaths } from "./DeathQueue";
-import { checkVictory, isAlienStalemate } from "./VictoryConditions";
+import { checkVictory, isSoloStalemate } from "./VictoryConditions";
 import { finalTeamOf, getLoverIds, getPartnerId } from "./Lovers";
 import { isInheritanceFresh } from "./Heritier";
-import type { HeritierNotice } from "../internalTypes";
+import { betsNeeded, livingParieur } from "./Parieur";
+import type { HeritierNotice, ParieurNotice } from "../internalTypes";
 
 /** 14 déc. 2026 — an Héritier tried to use his inherited role the same turn he got it. */
 const FRESH_HEIR_ERROR = "Vous venez d'hériter de ce rôle : vous pourrez l'utiliser à partir de votre prochain tour.";
@@ -93,6 +94,7 @@ export class GameEngine {
       lovers: null,
       pendingLoversLinkedNotice: false,
       pendingHeritierNotices: [],
+      pendingParieurNotice: null,
       gameEndedNotified: false,
       createdAt: Date.now(),
       eventLog: [],
@@ -213,6 +215,8 @@ export class GameEngine {
       heritierModelId: null,
       wasHeritier: false,
       heritierInheritedAt: null,
+      parieurWins: 0,
+      parieurLastBet: null,
     };
     this.state.players.set(player.id, player);
     this.state.playerOrder.push(player.id);
@@ -260,6 +264,10 @@ export class GameEngine {
     // 14 déc. 2026 — the game has exactly one couple (GameInternalState.lovers).
     if ((this.state.config.roleCounts.CUPIDON ?? 0) > 1) {
       throw new Error("Il ne peut y avoir qu'un seul Cupidon par partie.");
+    }
+    // 29 déc. 2026 — the Parieur wins alone, so there can only be one.
+    if ((this.state.config.roleCounts.PARIEUR ?? 0) > 1) {
+      throw new Error("Il ne peut y avoir qu'un seul Parieur par partie.");
     }
     while (pool.length < playerIds.length) pool.push("VILLAGEOIS");
 
@@ -829,6 +837,10 @@ export class GameEngine {
       const model = this.state.players.get(player.heritierModelId);
       if (model) extras.heritierModel = { id: model.id, nickname: model.nickname };
     }
+    // 29 déc. 2026 — the Parieur's own score.
+    if (player.roleId === "PARIEUR") {
+      extras.parieurBets = { won: player.parieurWins, needed: betsNeeded(this.state) };
+    }
     if (this.state.lovers && this.state.lovers.cupidonId === playerId) {
       extras.cupidonCouple = this.state.lovers.loverIds.map((id) => ({
         id,
@@ -886,6 +898,26 @@ export class GameEngine {
     const notices = this.state.pendingHeritierNotices;
     this.state.pendingHeritierNotices = [];
     return notices;
+  }
+
+  /**
+   * 29 déc. 2026 — the result of the Parieur's last bet. One-shot: the
+   * server tells him privately. Held back while a death-triggered action is pending — he could
+   * still die before dawn — and dropped if he did.
+   */
+  consumeParieurNotice(): ParieurNotice | null {
+    const notice = this.state.pendingParieurNotice;
+    if (!notice || this.hasPendingBlockers()) return null;
+    this.state.pendingParieurNotice = null;
+    if (!this.state.players.get(notice.playerId)?.isAlive) return null;
+    return notice;
+  }
+
+  /** True while a living Parieur is exactly one won bet short (never from the start: he must have won one). */
+  private isParieurOneBetAway(): boolean {
+    if (this.state.phase === "ENDED" || this.hasPendingBlockers()) return false;
+    const p = livingParieur(this.state);
+    return p !== null && p.parieurWins > 0 && p.parieurWins === betsNeeded(this.state) - 1;
   }
 
   /**
@@ -1025,7 +1057,7 @@ export class GameEngine {
       const winner = checkVictory(this.ctx());
       if (winner) {
         this.endGame(winner);
-      } else if (isAlienStalemate(this.ctx())) {
+      } else if (isSoloStalemate(this.ctx())) {
         this.endGame(null);
       }
     }
@@ -1177,7 +1209,7 @@ export class GameEngine {
       this.endGame(winner);
       return;
     }
-    if (isAlienStalemate(this.ctx())) {
+    if (isSoloStalemate(this.ctx())) {
       this.endGame(null);
       return;
     }
@@ -1197,7 +1229,7 @@ export class GameEngine {
     const winner = checkVictory(this.ctx());
     if (winner) {
       this.endGame(winner);
-    } else if (isAlienStalemate(this.ctx())) {
+    } else if (isSoloStalemate(this.ctx())) {
       this.endGame(null);
     }
   }
@@ -1441,7 +1473,7 @@ export class GameEngine {
       this.endGame(winner);
       return;
     }
-    if (isAlienStalemate(this.ctx())) {
+    if (isSoloStalemate(this.ctx())) {
       this.endGame(null);
       return;
     }
@@ -1546,7 +1578,9 @@ export class GameEngine {
           ? "Les loups-garous remportent la partie !"
           : this.state.winner === "AMOUREUX"
             ? "Les amoureux remportent la partie !"
-            : "La partie est terminée.",
+            : this.state.winner === "PARIEUR"
+              ? "Le Parieur remporte la partie, seul !"
+              : "La partie est terminée.",
     );
   }
 
@@ -1624,6 +1658,7 @@ export class GameEngine {
       tieDefenseOrder: this.state.tieDefense?.order ?? null,
       tieDefenseCurrentSpeakerId: TieDefense.currentTieDefenseSpeakerId(this.ctx()),
       soundEffectsEnabled: this.state.config.soundEffectsEnabled,
+      parieurOneBetAway: this.isParieurOneBetAway(),
       roleComposition: this.state.phase === "LOBBY" ? null : this.getRoleComposition(),
     };
   }
@@ -1661,6 +1696,7 @@ export class GameEngine {
         roleId: p.roleId,
         ...(p.roleId === "HERITIER" || p.wasHeritier ? { heritierModelId: p.heritierModelId ?? null } : {}),
         ...(p.wasHeritier ? { wasHeritier: true } : {}),
+        ...(p.roleId === "PARIEUR" ? { parieurBets: { won: p.parieurWins, needed: betsNeeded(this.state) } } : {}),
       };
     });
   }
@@ -1701,6 +1737,7 @@ export class GameEngine {
       chefHistory: this.state.chef.electedId ? [this.state.chef.electedId] : [],
       loverIds: getLoverIds(this.state) ? [...getLoverIds(this.state)!] : [],
       heritierIds: this.state.playerOrder.filter((id) => this.state.players.get(id)!.wasHeritier),
+      ...(this.state.winner === "PARIEUR" ? { parieurWinnerId: livingParieur(this.state)?.id } : {}),
     };
   }
 
@@ -1788,12 +1825,15 @@ export class GameEngine {
       lovers: data.lovers ?? null,
       pendingLoversLinkedNotice: data.pendingLoversLinkedNotice ?? false,
       pendingHeritierNotices: data.pendingHeritierNotices ?? [],
+      pendingParieurNotice: data.pendingParieurNotice ?? null,
     };
     // 14 déc. 2026 — players saved before the Héritier existed.
     for (const p of state.players.values()) {
       p.heritierModelId ??= null;
       p.wasHeritier ??= false;
       p.heritierInheritedAt ??= null;
+      p.parieurWins ??= 0; // 29 déc. 2026 — saved before the Parieur existed
+      p.parieurLastBet ??= null;
     }
     return new GameEngine(state, rng);
   }

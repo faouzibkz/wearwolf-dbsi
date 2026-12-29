@@ -7,8 +7,9 @@ import type { EngineContext, GameInternalState, InternalPlayer } from "../intern
  * When his model dies, the Héritier secretly takes the model's CURRENT
  * role, with that role's state exactly as the model left it (potions
  * already used stay used, the Alien's remaining chances, Mowgli's father,
- * the Prêtre's shot...). Not inherited: the Chef title, the love link, and
- * a Loup vert's stolen powers (he becomes a fresh Loup vert).
+ * the Prêtre's shot...). Not inherited: the Chef title, the love link, a
+ * Loup vert's stolen powers (he becomes a fresh Loup vert), and the
+ * Parieur's won bets (he starts from zero).
  *
  * He only acts with the new role from his NEXT turn: an inheritance can
  * happen mid-night (Prêtre / Alien kills) or mid-day (vote, Barbie), and he
@@ -104,6 +105,9 @@ function becomeRole(ctx: EngineContext, heir: InternalPlayer, model: InternalPla
   heir.alienWolfChancesLeft = model.alienWolfChancesLeft;
   heir.alienLastGuessResult = null;
   heir.pretreShotUsed = model.pretreShotUsed;
+  // The Parieur's won bets are personal: his heir starts again from zero.
+  heir.parieurWins = 0;
+  heir.parieurLastBet = null;
   // A Loup vert's stolen powers are NOT inherited: a fresh Loup vert.
   heir.loupVertLastGuessNight = null;
   heir.loupVertHasChasseurPower = false;

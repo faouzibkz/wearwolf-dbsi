@@ -494,6 +494,8 @@ export interface PrivateRoleStatePayload {
   cupidonCouple?: { id: string; nickname: string }[];
   /** 14 déc. 2026 — HERITIER only, until he inherits: the model he picked (secret, only he knows). */
   heritierModel?: { id: string; nickname: string };
+  /** 29 déc. 2026 — PARIEUR only: his won bets so far, and how many he needs. */
+  parieurBets?: { won: number; needed: number };
 }
 
 /** 14 déc. 2026 — Cupidon's couple chat (night only). */
