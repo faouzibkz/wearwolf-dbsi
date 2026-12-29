@@ -710,7 +710,7 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 
 ---
 
-## 36. Rôle Le Parieur (29 déc. 2026) — ✅ Testé en local, pas encore déployé
+## 36. Rôle Le Parieur (29 déc. 2026) — ✅ Déployé (29 déc. 2026)
 
 **Règles** (solitaire, gagne seul) :
 - **Chaque nuit**, il parie sur le joueur que les loups vont viser. C'est la **cible** qui compte, même si elle est sauvée. Pas d'attaque = pas de point.
