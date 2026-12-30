@@ -722,7 +722,7 @@ Inchangés : débat des candidats 120, nuit 90, tir du Chasseur 30, succession d
 - **Un seul Parieur** par partie. L'Héritier qui hérite de lui repart de 0.
 - L'Alien et le Parieur ne comptent ni pour le village ni pour les loups : 1 loup + 1 villageois + le Parieur = victoire des loups.
 
-**Icône** : `apps/web/src/assets/parieur.webp` ; `RoleIcon.tsx` permet une image à la place de l'emoji.
+**Icône** : 🎲 (30 déc. 2026 : l'image d'origine a été retirée à la demande de l'utilisateur). **Tags** : `pre-parieur-icone-simple` (avant) / `parieur-icone-simple`. **Rollback** : `git revert parieur-icone-simple` puis redéployer.
 
 **Tests** :
 - Moteur 259 (22 nouveaux, `parieur.test.ts`), rating 37, serveur 172 (`parieurNotice.test.ts`). tsc : seulement les 2 erreurs déjà connues de `persistence.ts`. Build web OK.
